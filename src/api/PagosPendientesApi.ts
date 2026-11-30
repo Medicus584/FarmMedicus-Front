@@ -1,4 +1,5 @@
   import axios from "axios";
+import { conSesion, mensajeError } from "./http";
   const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
   interface BackendProductoCotizado {
@@ -63,13 +64,13 @@
     idUsuario: number;
   }
 
-  const api = axios.create({
+  const api = conSesion(axios.create({
     baseURL: API_URL,
     withCredentials: true,
     headers: {
       "Content-Type": "application/json",
     },
-  });
+  }));
 
   export const getPagosPendientes = async (): Promise<PagoPendiente[]> => {
     try {
@@ -105,7 +106,7 @@
       await api.post(`/pagos/procesar-pago/${idcotizacion}`, pagoRequest);
     } catch (error) {
       console.error("Error processing payment:", error);
-      throw new Error("No se pudo procesar el pago");
+      throw new Error(mensajeError(error, "No se pudo procesar el pago"));
     }
   };
 
@@ -115,7 +116,7 @@
       await api.put(`/pagos/actualizar-entregas/${idcotizacion}`, entregaRequest);
     } catch (error) {
       console.error("Error updating deliveries:", error);
-      throw new Error("No se pudieron actualizar las entregas");
+      throw new Error(mensajeError(error, "No se pudieron actualizar las entregas"));
     }
   };
 

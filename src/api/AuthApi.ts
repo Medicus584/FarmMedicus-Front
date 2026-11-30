@@ -172,7 +172,7 @@ export const changePassword = async (currentPassword: string, newPassword: strin
     console.error("Status:", error.response?.status);
     console.error("Data:", error.response?.data);
     
-    if (error.response?.status === 401) {
+    if (error.response?.status === 400) {
       return { 
         success: false, 
         error: error.response?.data?.error || "Contraseña actual incorrecta" 

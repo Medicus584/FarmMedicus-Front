@@ -1747,8 +1747,20 @@ export function FormularioProductos({
       return;
     }
 
-    const lotesValidos = lotesForm.filter(l => l.stock > 0 && l.fechaVencimiento);
-    if (lotesValidos.length === 0) {
+    // Los lotes existentes siempre se envían, aunque queden en 0; los nuevos, solo con stock
+    const lotesValidos = lotesForm.filter(l => l.idlote || (l.stock > 0 && l.fechaVencimiento));
+
+    if (lotesForm.some(l => !Number.isInteger(l.stock) || l.stock < 0)) {
+      toast({ title: "Error", description: "El stock debe ser un número entero de 0 o más", variant: "destructive" });
+      return;
+    }
+
+    if (lotesForm.some(l => !l.idlote && l.stock > 0 && !l.fechaVencimiento)) {
+      toast({ title: "Error", description: "Debe indicar la fecha de vencimiento de cada nuevo lote", variant: "destructive" });
+      return;
+    }
+
+    if (!product && lotesValidos.length === 0) {
       toast({
         title: "Error",
         description: "Debe agregar al menos un lote con stock y fecha de vencimiento",
@@ -1842,10 +1854,21 @@ export function FormularioProductos({
         formDataToSend.append("productos_similares", JSON.stringify(formData.productosSimilares));
       }
 
+      const lotesOriginales: LoteForm[] = product?.lotes || [];
+      const stockOriginal = (idlote?: number) =>
+        lotesOriginales.find(l => l.idlote === idlote)?.stock;
+
+      formDataToSend.append("lotes_eliminados", JSON.stringify(
+        lotesOriginales
+          .filter(l => !lotesForm.some(f => f.idlote === l.idlote))
+          .map(l => ({ idlote: l.idlote, stock_original: l.stock }))
+      ));
+
       const lotesData = lotesValidos.map(l => ({
         idlote: l.idlote,
         stock: l.stock,
-        fecha_vencimiento: l.fechaVencimiento,
+        stock_original: stockOriginal(l.idlote),
+        fecha_vencimiento: l.fechaVencimiento || null,
         fecha_compra: l.fechaCompra || null,
       }));
       formDataToSend.append("lotes", JSON.stringify(lotesData));
@@ -2277,7 +2300,7 @@ export function FormularioProductos({
                 <Input
                   type="number"
                   placeholder="Cantidad"
-                  value={lote.stock || ''}
+                  value={lote.idlote ? lote.stock : lote.stock || ''}
                   onChange={(e) => handleLoteChange(index, 'stock', Number(e.target.value))}
                   className="h-9 text-sm"
                   min="0"

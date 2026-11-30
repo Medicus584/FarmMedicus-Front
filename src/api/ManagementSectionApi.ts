@@ -1,4 +1,5 @@
 import axios from "axios";
+import { conSesion } from "./http";
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
 // Interfaces para cada tipo de dato
@@ -19,13 +20,13 @@ export interface ManagementItemRequest {
 }
 
 // Configuración de axios
-const api = axios.create({
+const api = conSesion(axios.create({
   baseURL: API_URL,
   withCredentials: true,
   headers: {
     "Content-Type": "application/json",
   },
-});
+}));
 
 // Mapeador genérico
 function mapBackendItem(item: BackendItem): ManagementItem {

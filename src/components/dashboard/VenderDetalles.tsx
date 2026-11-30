@@ -46,6 +46,14 @@ export const formatBs = (value: number) => {
   return v.toFixed(2);
 };
 
+// Las fechas llegan como YYYY-MM-DD: new Date() las leería en UTC y mostraría el día anterior.
+export const formatFechaLote = (fecha: string): string =>
+  fecha ? fecha.slice(0, 10).split("-").reverse().join("/") : "sin fecha";
+
+// Primero el que vence antes; los que no tienen fecha, al final.
+export const porVencimiento = (a: Lote, b: Lote): number =>
+  (a.fechaVencimiento || "9999").localeCompare(b.fechaVencimiento || "9999");
+
 export function useDebounce<T>(value: T, delay: number): T {
   const [debouncedValue, setDebouncedValue] = useState<T>(value);
 
@@ -596,9 +604,7 @@ export const SeleccionarLoteDialog = ({
       return;
     }
 
-    const sorted = [...lotes].sort((a, b) => 
-      new Date(a.fechaVencimiento).getTime() - new Date(b.fechaVencimiento).getTime()
-    );
+    const sorted = [...lotes].sort(porVencimiento);
     
     const initial: Record<number, number> = {};
     let restante = cantidadSolicitada;
@@ -669,9 +675,7 @@ export const SeleccionarLoteDialog = ({
     setError("");
   };
 
-  const lotesOrdenados = [...lotes].sort((a, b) => 
-    new Date(a.fechaVencimiento).getTime() - new Date(b.fechaVencimiento).getTime()
-  );
+  const lotesOrdenados = [...lotes].sort(porVencimiento);
 
   // Funciones para los botones + y - de cantidad
   const incrementarCantidad = () => {
@@ -823,7 +827,7 @@ export const SeleccionarLoteDialog = ({
                           Stock: <strong>{lote.stock}</strong> unidades
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          Vence: {new Date(lote.fechaVencimiento).toLocaleDateString('es-ES')}
+                          Vence: {formatFechaLote(lote.fechaVencimiento)}
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
@@ -933,7 +937,7 @@ export const LotesCarritoDialog = ({
                     Lote #{lote.idlote}
                   </Badge>
                   <p className="text-xs text-muted-foreground">
-                    Vence: {new Date(lote.fechaVencimiento).toLocaleDateString('es-ES')}
+                    Vence: {formatFechaLote(lote.fechaVencimiento)}
                   </p>
                 </div>
                 <span className="font-semibold">{lote.cantidad} unidades</span>

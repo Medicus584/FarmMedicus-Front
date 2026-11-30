@@ -1,4 +1,5 @@
 import axios from "axios";
+import { conSesion } from "./http";
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
 // Interfaces para Productos Más Vendidos
@@ -95,13 +96,13 @@ export interface VentaMensual {
   totalIngresos: number;
 }
 
-const api = axios.create({
+const api = conSesion(axios.create({
   baseURL: API_URL,
   withCredentials: true,
   headers: {
     "Content-Type": "application/json",
   },
-});
+}));
 
 // Productos Más Vendidos
 export const getProductosMasVendidos = async (mes?: number, año?: number): Promise<ProductoMasVendido[]> => {

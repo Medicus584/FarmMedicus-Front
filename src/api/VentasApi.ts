@@ -1,5 +1,6 @@
 // src/api/VentasApi.ts
 import axios from "axios";
+import { conSesion } from "./http";
 import { Doctor } from "./SalesApi";
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
@@ -87,13 +88,13 @@ export interface TotalesInversionGanancia {
   total_ganado: number;
 }
 
-const api = axios.create({
+const api = conSesion(axios.create({
   baseURL: API_URL,
   withCredentials: true,
   headers: {
     "Content-Type": "application/json",
   },
-});
+}));
 
 // ✅ Helper para transformar venta del backend al frontend
 const transformVenta = (venta: BackendVenta): Venta => ({

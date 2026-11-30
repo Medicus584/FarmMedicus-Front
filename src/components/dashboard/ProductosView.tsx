@@ -62,7 +62,8 @@ import {
   updateStockProducto,
   ProductoLote,
 } from "@/api/ProductsApi";
-import { getImageUrl } from "./VenderView";
+import { nuevaClave } from "@/api/http";
+import { getImageUrl } from "./VenderDetalles";
 
 interface StockFormData {
   stockActual: number;
@@ -792,6 +793,10 @@ export function ProductosView() {
 
   const { toast } = useToast();
 
+  const claveStockRef = useRef("");
+  const guardandoStockRef = useRef(false);
+  const [guardandoStock, setGuardandoStock] = useState(false);
+
   const requestId = useRef(0);
   const criteriaRef = useRef({ searchTerm, selectedProductId, categoriaSeleccionada, laboratorioSeleccionado });
   criteriaRef.current = { searchTerm, selectedProductId, categoriaSeleccionada, laboratorioSeleccionado };
@@ -910,13 +915,26 @@ export function ProductosView() {
     }
   };
 
-  const handleEdit = (product: Producto) => {
+  // Se pide de nuevo al servidor: la lista en pantalla puede tener stock viejo
+  const handleEdit = async (product: Producto) => {
     if (isAssistant) return;
-    setEditingProduct(product);
-    setIsFormOpen(true);
+    try {
+      setEditingProduct(await getProductoById(product.idproducto));
+      setIsFormOpen(true);
+    } catch {
+      toast({ title: "Error", description: "No se pudo cargar el producto", variant: "destructive" });
+    }
   };
 
-  const handleIncreaseStock = (product: Producto) => {
+  const handleIncreaseStock = async (productoEnLista: Producto) => {
+    let product: Producto;
+    try {
+      product = await getProductoById(productoEnLista.idproducto);
+    } catch {
+      toast({ title: "Error", description: "No se pudo cargar el producto", variant: "destructive" });
+      return;
+    }
+    claveStockRef.current = nuevaClave();
     setCurrentStockProduct(product);
     const primerLote = product.lotes && product.lotes.length > 0 ? product.lotes[0] : null;
     setStockFormData({
@@ -933,12 +951,15 @@ export function ProductosView() {
   };
 
   const handleStockSubmit = async () => {
+    if (guardandoStockRef.current) return;
+    guardandoStockRef.current = true;
+    setGuardandoStock(true);
     try {
-      const cantidad = parseInt(stockFormData.cantidadAñadir || "0");
-      if (cantidad <= 0) {
+      const cantidad = Number(stockFormData.cantidadAñadir || "0");
+      if (!Number.isInteger(cantidad) || cantidad <= 0) {
         toast({
           title: "Error",
-          description: "La cantidad debe ser mayor a 0",
+          description: "La cantidad debe ser un número entero mayor a 0",
           variant: "destructive",
         });
         return;
@@ -976,7 +997,8 @@ export function ProductosView() {
         stockFormData.modoNuevoLote ? 0 : stockFormData.loteId,
         cantidad,
         stockFormData.modoNuevoLote ? stockFormData.fechaVencimiento : undefined,
-        stockFormData.modoNuevoLote ? stockFormData.fechaCompra : undefined
+        stockFormData.modoNuevoLote ? stockFormData.fechaCompra : undefined,
+        claveStockRef.current
       );
 
       toast({
@@ -1000,9 +1022,12 @@ export function ProductosView() {
     } catch (error) {
       toast({
         title: "Error",
-        description: "No se pudo actualizar el stock",
+        description: error instanceof Error ? error.message : "No se pudo actualizar el stock",
         variant: "destructive",
       });
+    } finally {
+      guardandoStockRef.current = false;
+      setGuardandoStock(false);
     }
   };
 
@@ -1109,7 +1134,7 @@ export function ProductosView() {
           {(categoriaSeleccionada || laboratorioSeleccionado || searchTerm) && (
             <Button
               variant="outline"
-              onClick={clearFilters}
+              onClick={() => { clearFilters(); changeSearchTerm(""); }}
               className="w-full sm:w-auto"
             >
               <X className="mr-2 h-4 w-4" />
@@ -1320,11 +1345,12 @@ export function ProductosView() {
               onClick={handleStockSubmit}
               className="bg-primary hover:bg-primary/90"
               disabled={
+                guardandoStock ||
                 !stockFormData.cantidadAñadir ||
                 parseInt(stockFormData.cantidadAñadir) <= 0
               }
             >
-              Confirmar
+              {guardandoStock ? "Guardando..." : "Confirmar"}
             </Button>
           </DialogFooter>
         </DialogContent>

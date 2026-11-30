@@ -1,5 +1,6 @@
 // api/ProductsApi.ts
 import axios from "axios";
+import { conSesion, mensajeError } from "./http";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
@@ -119,13 +120,13 @@ export interface ApiError {
   details?: string;
 }
 
-const api = axios.create({
+const api = conSesion(axios.create({
   baseURL: API_URL,
   withCredentials: true,
   headers: {
     "Content-Type": "application/json",
   },
-});
+}));
 
 // Interceptor para manejar errores
 api.interceptors.response.use(
@@ -560,10 +561,13 @@ export const updateStockProducto = async (
   idlote: number,
   cantidad: number,
   fechaVencimiento?: string,
-  fechaCompra?: string
+  fechaCompra?: string,
+  claveBase?: string
 ): Promise<Producto> => {
   try {
     let endpoint = `/productos/${idproducto}/stock`;
+    // Corregir los datos y volver a enviar es otra operación: cambia la clave
+    const clave = claveBase && [claveBase, idlote, cantidad, fechaVencimiento, fechaCompra].join("|");
     let requestBody: any = { cantidad };
 
     let response;
@@ -571,13 +575,15 @@ export const updateStockProducto = async (
       requestBody = {
         cantidad,
         fecha_vencimiento: fechaVencimiento,
-        fecha_compra: fechaCompra
+        fecha_compra: fechaCompra,
+        clave
       };
       response = await api.post<Producto>(endpoint, requestBody);
     } else if (idlote > 0 && !fechaVencimiento) {
       requestBody = {
         cantidad,
-        idlote
+        idlote,
+        clave
       };
       response = await api.put<Producto>(endpoint, requestBody);
     } else {
@@ -586,7 +592,7 @@ export const updateStockProducto = async (
     return mapBackendProducto(response.data);
   } catch (error) {
     console.error("Error updating stock:", error);
-    throw new Error("No se pudo actualizar el stock");
+    throw new Error(mensajeError(error, "No se pudo actualizar el stock"));
   }
 };
 

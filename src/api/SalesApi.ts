@@ -1,4 +1,5 @@
 import axios from "axios";
+import { conSesion } from "./http";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
@@ -26,6 +27,8 @@ export interface BackendProduct {
   precio_venta: string;
   stock_total: string;
   lotes?: Lote[];
+  codigoP?: string | null;
+  codigo_barras?: string | null;
   productos_similares?: Array<{
     idproducto: number;
     nombre: string;
@@ -61,6 +64,8 @@ export interface Product {
   precio_venta: number;
   stock: number;
   lotes?: Lote[];
+  codigoP?: string | null;
+  codigo_barras?: string | null;
   productos_similares?: Array<{
     idproducto: number;
     nombre: string;
@@ -89,6 +94,7 @@ export interface SaleRequest {
   items: SaleItem[];
   userId?: number;
   doctorId?: number;
+  clave?: string;
 }
 
 // Actualizar interfaz CashStatus
@@ -141,13 +147,13 @@ export const deleteDoctor = async (id: number): Promise<void> => {
   }
 };
 
-const api = axios.create({
+const api = conSesion(axios.create({
   baseURL: API_URL,
   withCredentials: true,
   headers: {
     "Content-Type": "application/json",
   },
-});
+}));
 
 export const searchProducts = async (
   query: string,
@@ -217,7 +223,15 @@ export const processSale = async (
   }
 };
 
+// Solo se puede vender lo que tiene stock y no está vencido.
+const esVendible = (lote: Lote): boolean =>
+  lote.stock > 0 &&
+  (!lote.fechaVencimiento ||
+    lote.fechaVencimiento.slice(0, 10) >=
+      new Date().toLocaleDateString("sv-SE", { timeZone: "America/La_Paz" }));
+
 export function mapBackendProduct(product: BackendProduct): Product {
+  const lotes = (product.lotes || []).filter(esVendible);
   return {
     idproducto: product.idproducto,
     nombre: product.nombre,
@@ -227,8 +241,10 @@ export function mapBackendProduct(product: BackendProduct): Product {
     nombre_ubicacion: product.ubicacion_nombre,
     imagen: product.imagen,
     precio_venta: parseFloat(product.precio_venta),
-    stock: parseInt(product.stock_total),
-    lotes: product.lotes || [],
+    stock: lotes.reduce((suma, lote) => suma + lote.stock, 0),
+    lotes,
+    codigoP: product.codigoP,
+    codigo_barras: product.codigo_barras,
     productos_similares: product.productos_similares || [],
   };
 }

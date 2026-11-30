@@ -1,5 +1,6 @@
 // api/AlertsApi.ts
 import axios from "axios";
+import { conSesion } from "./http";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
@@ -54,13 +55,13 @@ export interface Laboratorio {
   nombre_laboratorio: string;
 }
 
-const api = axios.create({
+const api = conSesion(axios.create({
   baseURL: API_URL,
   withCredentials: true,
   headers: {
     "Content-Type": "application/json",
   },
-});
+}));
 
 const getDefaultImage = (productName: string): string => {
   return "https://static.vecteezy.com/system/resources/previews/011/781/801/non_2x/medicine-3d-render-icon-illustration-png.png";

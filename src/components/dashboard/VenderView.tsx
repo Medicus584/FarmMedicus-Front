@@ -48,6 +48,7 @@ import {
   SaleItem,
 } from "@/api/SalesApi";
 import { getUserId, getCurrentUser } from "@/api/AuthApi";
+import { nuevaClave } from "@/api/http";
 import BarcodeScanner from "./BarcodeScanner";
 import { Textarea } from "../ui/textarea";
 import {
@@ -57,6 +58,7 @@ import {
   getImageUrl,
   formatBs,
   useDebounce,
+  porVencimiento,
   type SaleItemWithLotes,
 } from "./VenderDetalles";
 import { PrintSalesHistory, type VentaData, type ProductoItem } from "./VentasPDF";
@@ -64,7 +66,17 @@ import { PrintSalesHistory, type VentaData, type ProductoItem } from "./VentasPD
 export function VenderView() {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<Product[]>([]);
-  const [ventaItems, setVentaItems] = useState<SaleItemWithLotes[]>([]);
+  const [ventaItems, setVentaItemsState] = useState<SaleItemWithLotes[]>([]);
+  // Copia siempre al día del carrito: un escaneo que termina de buscar más tarde
+  // no debe trabajar sobre un carrito viejo, porque borraría lo agregado entretanto.
+  const ventaItemsRef = useRef<SaleItemWithLotes[]>([]);
+  const setVentaItems = (items: SaleItemWithLotes[]) => {
+    ventaItemsRef.current = items;
+    setVentaItemsState(items);
+  };
+  const colaEscaneosRef = useRef<string[]>([]);
+  const ventaEnCursoRef = useRef(false);
+  const claveVentaRef = useRef({ contenido: "", clave: "" });
   const [descuentoPorcentaje, setDescuentoPorcentaje] = useState(0);
   const [metodoPago, setMetodoPago] = useState<"Efectivo" | "QR" | null>(null);
   const [montoPagado, setMontoPagado] = useState(0);
@@ -182,14 +194,9 @@ export function VenderView() {
 
   // Sincronizar los valores del input cuando cambia el carrito
   useEffect(() => {
-    const newValues: Record<number, string> = {};
-    ventaItems.forEach((item, index) => {
-      const key = item.idproducto + index;
-      if (!(key in cantidadInputValues) || cantidadInputValues[key] === "") {
-        newValues[key] = String(item.cantidad);
-      }
-    });
-    setCantidadInputValues(prev => ({ ...prev, ...newValues }));
+    setCantidadInputValues(
+      Object.fromEntries(ventaItems.map((item) => [item.idproducto, String(item.cantidad)])),
+    );
   }, [ventaItems]);
 
   const abrirImagenAmpliada = (url: string, nombre: string) => {
@@ -238,6 +245,7 @@ export function VenderView() {
 
   // Función para obtener stock disponible de un producto específico (incluso si no está en searchResults)
   const getStockDisponiblePorProducto = (product: Product): number => {
+    const ventaItems = ventaItemsRef.current;
     const totalStock = getStockTotal(product);
     const enCarrito = ventaItems
       .filter((item) => item.idproducto === product.idproducto)
@@ -260,6 +268,18 @@ export function VenderView() {
     return product.lotes.some((l) => l.stock > 0);
   };
 
+  type LoteElegido = SaleItemWithLotes["lotesSeleccionados"][number];
+
+  // Une selecciones del mismo lote en una sola
+  const unirLotes = (elegidos: LoteElegido[]): LoteElegido[] => {
+    const porLote = new Map<number, LoteElegido>();
+    for (const lote of elegidos) {
+      const previo = porLote.get(lote.idlote);
+      porLote.set(lote.idlote, { ...lote, cantidad: lote.cantidad + (previo?.cantidad || 0) });
+    }
+    return [...porLote.values()];
+  };
+
   // Función para distribuir cantidad entre lotes de manera óptima
   const distribuirCantidadEnLotes = (
     lotes: Lote[],
@@ -273,9 +293,7 @@ export function VenderView() {
     });
 
     // Ordenar lotes por fecha de vencimiento (los que vencen primero primero)
-    const sortedLotes = [...lotes].sort((a, b) => 
-      new Date(a.fechaVencimiento).getTime() - new Date(b.fechaVencimiento).getTime()
-    );
+    const sortedLotes = [...lotes].sort(porVencimiento);
 
     // Si no hay lotes existentes o la cantidad es 0, distribuir desde cero
     if (existingLotes.length === 0 || cantidad === 0) {
@@ -355,6 +373,7 @@ export function VenderView() {
     esEdicion: boolean = false,
     index: number = -1,
   ) => {
+    const ventaItems = ventaItemsRef.current;
     const stockDisponible = getStockDisponiblePorProducto(product);
 
     if (stockDisponible <= 0 && !esEdicion) {
@@ -398,7 +417,7 @@ export function VenderView() {
         };
         setVentaItems(updatedItems);
         // Actualizar el valor del input
-        const key = product.idproducto + index;
+        const key = product.idproducto;
         setCantidadInputValues(prev => ({ ...prev, [key]: String(cantidad) }));
         // Restaurar foco al input de búsqueda
         setTimeout(() => searchInputRef.current?.focus(), 50);
@@ -417,13 +436,13 @@ export function VenderView() {
             updatedItems[existingIndex] = {
               ...updatedItems[existingIndex],
               cantidad: nuevaCantidad,
-              lotesSeleccionados: [
+              lotesSeleccionados: unirLotes([
                 ...updatedItems[existingIndex].lotesSeleccionados,
-                ...lotesInfo
-              ],
+                ...lotesInfo,
+              ]),
             };
             setVentaItems(updatedItems);
-            const key = product.idproducto + existingIndex;
+            const key = product.idproducto;
             setCantidadInputValues(prev => ({ ...prev, [key]: String(nuevaCantidad) }));
             toast({
               title: "Producto actualizado",
@@ -446,7 +465,7 @@ export function VenderView() {
           };
           const newIndex = ventaItems.length;
           setVentaItems([...ventaItems, nuevoItem]);
-          const key = product.idproducto + newIndex;
+          const key = product.idproducto;
           setCantidadInputValues(prev => ({ ...prev, [key]: String(cantidad) }));
           toast({
             title: "Producto agregado",
@@ -469,6 +488,7 @@ export function VenderView() {
 
   // Función para actualizar cantidad manualmente desde el input
   const actualizarCantidadManual = (index: number, nuevaCantidad: number) => {
+    const ventaItems = ventaItemsRef.current;
     const item = ventaItems[index];
     if (!item) return;
 
@@ -510,7 +530,7 @@ export function VenderView() {
         variant: "destructive",
       });
       // Restaurar el valor anterior en el input
-      const key = item.idproducto + index;
+      const key = item.idproducto;
       setCantidadInputValues(prev => ({ ...prev, [key]: String(item.cantidad) }));
       return;
     }
@@ -532,7 +552,7 @@ export function VenderView() {
         variant: "destructive",
       });
       // Restaurar el valor anterior en el input
-      const key = item.idproducto + index;
+      const key = item.idproducto;
       setCantidadInputValues(prev => ({ ...prev, [key]: String(item.cantidad) }));
       return;
     }
@@ -546,7 +566,7 @@ export function VenderView() {
     };
     setVentaItems(updatedItems);
     // Actualizar el valor del input
-    const key = item.idproducto + index;
+    const key = item.idproducto;
     setCantidadInputValues(prev => ({ ...prev, [key]: String(nuevaCantidad) }));
   };
 
@@ -555,6 +575,7 @@ export function VenderView() {
     selecciones: { idlote: number; cantidad: number }[],
   ) => {
     if (!productoParaLote) return;
+    const ventaItems = ventaItemsRef.current;
 
     // Verificar que la suma de las cantidades de los lotes coincida con la cantidad total
     const sumaSelecciones = selecciones.reduce((sum, sel) => sum + sel.cantidad, 0);
@@ -573,7 +594,7 @@ export function VenderView() {
       );
       return {
         ...sel,
-        fechaVencimiento: lote?.fechaVencimiento || new Date().toISOString(),
+        fechaVencimiento: lote?.fechaVencimiento || "",
       };
     });
 
@@ -586,7 +607,7 @@ export function VenderView() {
         descuentoProducto: ventaItems[itemIndexParaLote]?.descuentoProducto || 0,
       };
       setVentaItems(updatedItems);
-      const key = productoParaLote.idproducto + itemIndexParaLote;
+      const key = productoParaLote.idproducto;
       setCantidadInputValues(prev => ({ ...prev, [key]: String(cantidadTotal) }));
 
       toast({
@@ -608,13 +629,13 @@ export function VenderView() {
           updatedItems[existingIndex] = {
             ...updatedItems[existingIndex],
             cantidad: nuevaCantidad,
-            lotesSeleccionados: [
-              ...updatedItems[existingIndex].lotesSeleccionados,
-              ...lotesInfo
-            ],
+            lotesSeleccionados: unirLotes([
+                ...updatedItems[existingIndex].lotesSeleccionados,
+                ...lotesInfo,
+              ]),
           };
           setVentaItems(updatedItems);
-          const key = productoParaLote.idproducto + existingIndex;
+          const key = productoParaLote.idproducto;
           setCantidadInputValues(prev => ({ ...prev, [key]: String(nuevaCantidad) }));
           toast({
             title: "Producto actualizado",
@@ -637,7 +658,7 @@ export function VenderView() {
         };
         const newIndex = ventaItems.length;
         setVentaItems([...ventaItems, nuevoItem]);
-        const key = productoParaLote.idproducto + newIndex;
+        const key = productoParaLote.idproducto;
         setCantidadInputValues(prev => ({ ...prev, [key]: String(cantidadTotal) }));
 
         toast({
@@ -672,12 +693,53 @@ export function VenderView() {
     abrirDialogoLotes(product, 1, false, -1);
   };
 
+  // Los escaneos se atienden en orden: si llegan seguidos, ninguno se pierde.
   const handleBarcodeScanned = async (barcode: string) => {
+    if (showLoteDialog) {
+      toast({
+        title: "Escaneo no agregado",
+        description: "Termine de elegir los lotes y vuelva a escanear el producto",
+        variant: "destructive",
+      });
+      return;
+    }
+    colaEscaneosRef.current.push(barcode);
+    if (isScanningRef.current) return;
+    isScanningRef.current = true;
+    try {
+      while (colaEscaneosRef.current.length > 0) {
+        const abrioDialogo = await procesarEscaneo(colaEscaneosRef.current.shift()!);
+        if (abrioDialogo && colaEscaneosRef.current.length > 0) {
+          toast({
+            title: "Escaneos no agregados",
+            description: `Vuelva a escanear: ${colaEscaneosRef.current.join(", ")}`,
+            variant: "destructive",
+          });
+          colaEscaneosRef.current = [];
+        }
+      }
+    } finally {
+      isScanningRef.current = false;
+      setTimeout(() => searchInputRef.current?.focus(), 100);
+    }
+  };
+
+  const mismoCodigo = (codigo: string | null | undefined, escaneado: string): boolean => {
+    if (!codigo) return false;
+    const limpiar = (c: string) => {
+      const t = c.trim().toLowerCase();
+      // UPC-A y EAN-13 del mismo producto solo difieren en ceros a la izquierda
+      return t.length >= 8 ? t.replace(/^0+/, "") : t;
+    };
+    return limpiar(codigo) === limpiar(escaneado);
+  };
+
+  // Devuelve true si abrió el diálogo de selección de lotes
+  const procesarEscaneo = async (barcode: string): Promise<boolean> => {
     setShowScanner(false);
 
     try {
       setLoading(true);
-      isScanningRef.current = true;
 
       setSearchQuery(barcode);
       setSearchResults([]);
@@ -687,8 +749,21 @@ export function VenderView() {
 
       const results = await searchProducts(barcode);
 
-      if (results.length > 0) {
-        const product = results[0];
+      // Solo se agrega solo si el código coincide exactamente; una coincidencia
+      // parcial vendería (y descontaría) otro producto.
+      const product =
+        results.find((r) => mismoCodigo(r.codigo_barras, barcode)) ||
+        results.find((r) => mismoCodigo(r.codigoP, barcode));
+
+      if (!product && results.length > 0) {
+        setSearchResults(results);
+        toast({
+          title: "Código no registrado",
+          description: `Ningún producto tiene exactamente el código ${barcode}. Elija de la lista.`,
+          variant: "destructive",
+          duration: 4000,
+        });
+      } else if (product) {
         const stockDisponible = getStockDisponiblePorProducto(product);
 
         setSearchResults(results);
@@ -696,6 +771,7 @@ export function VenderView() {
         if (stockDisponible > 0 && tieneLotesDisponibles(product)) {
           // Tiene stock y lotes disponibles, agregar directamente
           agregarProducto(product);
+          return (product.lotes || []).length > 1;
         } else if (stockDisponible > 0 && !tieneLotesDisponibles(product)) {
           // Tiene stock pero no hay lotes disponibles (caso raro)
           toast({
@@ -744,12 +820,8 @@ export function VenderView() {
       setSearchResults([]);
     } finally {
       setLoading(false);
-      setTimeout(() => {
-        isScanningRef.current = false;
-        // Restaurar foco al input de búsqueda después del escaneo
-        searchInputRef.current?.focus();
-      }, 100);
     }
+    return false;
   };
 
   const loadSimilarProducts = async (
@@ -796,8 +868,14 @@ export function VenderView() {
       return;
     }
 
+    // Escribir rápido una cantidad o un monto y pulsar Enter no es un escaneo
+    const destino = event.target as HTMLElement | null;
+    const enOtroCampo =
+      destino !== searchInputRef.current &&
+      (destino instanceof HTMLInputElement || destino instanceof HTMLTextAreaElement);
+
     if (event.key === "Enter") {
-      if (barcodeBufferRef.current.length > 0) {
+      if (barcodeBufferRef.current.length >= (enOtroCampo ? 6 : 2)) {
         event.preventDefault();
         const barcode = barcodeBufferRef.current;
         barcodeBufferRef.current = "";
@@ -812,7 +890,7 @@ export function VenderView() {
       return;
     }
 
-    if (event.key.length === 1 && !isScanningRef.current) {
+    if (event.key.length === 1) {
       if (barcodeTimeoutRef.current) {
         clearTimeout(barcodeTimeoutRef.current);
       }
@@ -830,11 +908,8 @@ export function VenderView() {
     window.addEventListener("keydown", handleKeyPress);
     return () => {
       window.removeEventListener("keydown", handleKeyPress);
-      if (barcodeTimeoutRef.current) {
-        clearTimeout(barcodeTimeoutRef.current);
-      }
     };
-  }, [ventaItems]);
+  }, [ventaItems, showLoteDialog]);
 
   const loadCashStatus = async () => {
     try {
@@ -891,12 +966,13 @@ export function VenderView() {
   };
 
   const eliminarItem = (index: number) => {
+    const ventaItems = ventaItemsRef.current;
     const newItems = ventaItems.filter((_, i) => i !== index);
     setVentaItems(newItems);
     // Limpiar el valor del input para este item
     const item = ventaItems[index];
     if (item) {
-      const key = item.idproducto + index;
+      const key = item.idproducto;
       setCantidadInputValues(prev => {
         const newValues = { ...prev };
         delete newValues[key];
@@ -914,7 +990,8 @@ export function VenderView() {
   );
 
   const descuentosProducto = ventaItems.reduce(
-    (total, item) => total + (item.descuentoProducto || 0),
+    (total, item) =>
+      total + Math.min(item.descuentoProducto || 0, item.precio_venta * item.cantidad),
     0,
   );
 
@@ -1016,6 +1093,8 @@ export function VenderView() {
       return;
     }
 
+    if (ventaEnCursoRef.current) return;
+    ventaEnCursoRef.current = true;
     setLoading(true);
 
     try {
@@ -1035,7 +1114,7 @@ export function VenderView() {
           idlote: lote.idlote,
           cantidad: lote.cantidad,
         })),
-        descuento_monto: item.descuentoProducto || 0,
+        descuento_monto: Math.min(item.descuentoProducto || 0, item.precio_venta * item.cantidad),
       }));
 
       // Calcular descuento total (productos + porcentaje)
@@ -1055,7 +1134,15 @@ export function VenderView() {
         doctorId: selectedDoctor?.id,
       };
 
-      await processSale(saleRequest, userId);
+      // Si se reintenta exactamente la misma venta (p. ej. se cortó internet), se envía
+      // la misma clave y el servidor no la registra dos veces.
+      const contenido = JSON.stringify(saleRequest);
+      if (claveVentaRef.current.contenido !== contenido) {
+        claveVentaRef.current = { contenido, clave: nuevaClave() };
+      }
+
+      await processSale({ ...saleRequest, clave: claveVentaRef.current.clave }, userId);
+      claveVentaRef.current = { contenido: "", clave: "" };
 
       // ========== IMPRIMIR TICKET ==========
       const productosParaImpresion: ProductoItem[] = ventaItems.map((item) => ({
@@ -1077,7 +1164,15 @@ export function VenderView() {
         productos: productosParaImpresion,
       };
 
-      await PrintSalesHistory.imprimir(ventaData);
+      // La venta ya está registrada: un fallo de impresión no debe mostrarla como
+      // fallida ni dejar el carrito lleno (se volvería a cobrar y descontar).
+      PrintSalesHistory.imprimir(ventaData).catch((error) => {
+        console.error("Error al imprimir:", error);
+        toast({
+          title: "Venta registrada, pero no se imprimió el ticket",
+          variant: "destructive",
+        });
+      });
       // ========== FIN IMPRESIÓN ==========
 
       setVentaItems([]);
@@ -1096,7 +1191,10 @@ export function VenderView() {
       });
 
       await loadCashStatus();
-      
+
+      // Mostrar el stock ya descontado
+      if (lastSearchQueryRef.current) await performSearch(lastSearchQueryRef.current);
+
       // Restaurar foco al input de búsqueda después de procesar la venta
       setTimeout(() => searchInputRef.current?.focus(), 100);
     } catch (error) {
@@ -1107,6 +1205,7 @@ export function VenderView() {
         variant: "destructive",
       });
     } finally {
+      ventaEnCursoRef.current = false;
       setLoading(false);
     }
   };
@@ -1185,7 +1284,17 @@ export function VenderView() {
         <SeleccionarLoteDialog
           open={showLoteDialog}
           onOpenChange={setShowLoteDialog}
-          lotes={productoParaLote.lotes || []}
+          lotes={(productoParaLote.lotes || []).map((lote) => ({
+            ...lote,
+            // Al agregar más unidades, lo que ya está en el carrito no está disponible
+            stock: esEdicion
+              ? lote.stock
+              : lote.stock -
+                ventaItems
+                  .flatMap((item) => item.lotesSeleccionados)
+                  .filter((elegido) => elegido.idlote === lote.idlote)
+                  .reduce((suma, elegido) => suma + elegido.cantidad, 0),
+          }))}
           productName={productoParaLote.nombre}
           stockDisponible={
             esEdicion && itemIndexParaLote >= 0
@@ -1552,7 +1661,7 @@ export function VenderView() {
                   const subtotalItem = item.precio_venta * item.cantidad;
                   const descuentoItem = item.descuentoProducto || 0;
                   const totalItem = subtotalItem - descuentoItem;
-                  const key = item.idproducto + index;
+                  const key = item.idproducto;
                   const inputValue = cantidadInputValues[key] !== undefined ? cantidadInputValues[key] : String(item.cantidad);
 
                   return (
@@ -1762,10 +1871,12 @@ export function VenderView() {
                             const val = parseFloat(e.target.value);
                             const descuento = isNaN(val)
                               ? 0
-                              : Math.max(0, val);
-                            const newItems = [...ventaItems];
-                            newItems[index].descuentoProducto = descuento;
-                            setVentaItems(newItems);
+                              : Math.min(subtotalItem, Math.max(0, val));
+                            setVentaItems(
+                              ventaItems.map((it, i) =>
+                                i === index ? { ...it, descuentoProducto: descuento } : it,
+                              ),
+                            );
                           }}
                           placeholder="0.00"
                           className="w-16 md:w-20 h-6 md:h-7 text-[10px] md:text-xs number-input-no-scroll"

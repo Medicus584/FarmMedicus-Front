@@ -1,5 +1,6 @@
 // src/api/CashApi.ts
 import axios from "axios";
+import { conSesion, mensajeError } from "./http";
 import { getUserId } from "@/api/AuthApi";
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
@@ -38,13 +39,13 @@ interface CashStatus {
   monto_final: string;
 }
 
-const api = axios.create({
+const api = conSesion(axios.create({
   baseURL: API_URL,
   withCredentials: true,
   headers: {
     "Content-Type": "application/json",
   },
-});
+}));
 
 // Interceptor para agregar el token a las solicitudes
 api.interceptors.request.use((config) => {
@@ -115,7 +116,7 @@ export const createTransaction = async (
     return mapBackendTransaction(response.data);
   } catch (error) {
     console.error("Error creating transaction:", error);
-    throw new Error("No se pudo registrar el movimiento");
+    throw new Error(mensajeError(error, "No se pudo registrar el movimiento"));
   }
 };
 
@@ -132,7 +133,7 @@ export const openCash = async (montoInicial: number): Promise<void> => {
     });
   } catch (error) {
     console.error("Error opening cash:", error);
-    throw new Error("No se pudo abrir la caja");
+    throw new Error(mensajeError(error, "No se pudo abrir la caja"));
   }
 };
 
@@ -148,7 +149,7 @@ export const closeCash = async (): Promise<void> => {
     });
   } catch (error) {
     console.error("Error closing cash:", error);
-    throw new Error("No se pudo cerrar la caja");
+    throw new Error(mensajeError(error, "No se pudo cerrar la caja"));
   }
 };
 

@@ -148,7 +148,7 @@ export function PagosPendientesView() {
       console.error("Error procesando pago:", error);
       toast({
         title: "Error",
-        description: "No se pudo procesar el pago",
+        description: error instanceof Error ? error.message : "No se pudo procesar el pago",
         variant: "destructive",
       });
     } finally {
@@ -185,7 +185,7 @@ export function PagosPendientesView() {
           const productosConEntregas = p.productos.map(prod => {
             const entregaTemporal = entregasTemporales[prod.id];
             const nuevaCantidadEntregada = entregaTemporal !== undefined ? 
-              entregaTemporal : prod.cantidadEntregada;
+              prod.cantidadEntregada + entregaTemporal : prod.cantidadEntregada;
             return {
               ...prod,
               cantidadEntregada: nuevaCantidadEntregada
@@ -230,7 +230,7 @@ export function PagosPendientesView() {
       } else {
         toast({
           title: "Error",
-          description: "No se pudieron guardar los cambios",
+          description: error.message || "No se pudieron guardar los cambios",
           variant: "destructive",
         });
       }
@@ -365,7 +365,7 @@ export function PagosPendientesView() {
                     <div>
                       <p className="font-medium text-sm">{pago.cliente}</p>
                       <p className="text-xs text-muted-foreground">{pago.telefono}</p>
-                      <p className="text-xs text-muted-foreground">{new Date(pago.fecha).toLocaleDateString('es-BO')}</p>
+                      <p className="text-xs text-muted-foreground">{new Date(`${pago.fecha}T00:00:00`).toLocaleDateString('es-BO')}</p>
                     </div>
                     <Button
                       variant="ghost"
@@ -514,7 +514,7 @@ export function PagosPendientesView() {
               <TableBody>
                 {filteredPagos.map((pago) => (
                   <TableRow key={pago.id}>
-                    <TableCell>{new Date(pago.fecha).toLocaleDateString('es-BO')}</TableCell>
+                    <TableCell>{new Date(`${pago.fecha}T00:00:00`).toLocaleDateString('es-BO')}</TableCell>
                     <TableCell className="font-medium">{pago.cliente}</TableCell>
                     <TableCell>{pago.telefono}</TableCell>
                     <TableCell>
@@ -676,7 +676,7 @@ export function PagosPendientesView() {
                   </div>
                   <div>
                     <span className="font-medium text-muted-foreground">Fecha:</span>
-                    <p className="font-semibold">{new Date(pagoParaDetalle.fecha).toLocaleDateString('es-BO')}</p>
+                    <p className="font-semibold">{new Date(`${pagoParaDetalle.fecha}T00:00:00`).toLocaleDateString('es-BO')}</p>
                   </div>
                   <div>
                     <span className="font-medium text-muted-foreground">Tipo de Pago:</span>
@@ -757,7 +757,6 @@ export function PagosPendientesView() {
             <div className="space-y-4 sm:space-y-6">
               <div className="space-y-3 sm:space-y-4">
                 {pagoParaEntrega.productos.map((producto) => {
-                  const cantidadEntregadaTemporal = entregasTemporales[producto.id] ?? producto.cantidadEntregada;
                   const cantidadPendiente = producto.cantidad - producto.cantidadEntregada;
                   
                   return (
@@ -797,10 +796,10 @@ export function PagosPendientesView() {
                               size="sm"
                               variant="outline"
                               onClick={() => {
-                                const nuevaCantidad = Math.max(0, (entregasTemporales[producto.id] ?? producto.cantidadEntregada) - 1);
+                                const nuevaCantidad = Math.max(0, (entregasTemporales[producto.id] ?? 0) - 1);
                                 actualizarEntregaTemporal(producto.id, nuevaCantidad);
                               }}
-                              disabled={(entregasTemporales[producto.id] ?? producto.cantidadEntregada) <= 0}
+                              disabled={(entregasTemporales[producto.id] ?? 0) <= 0}
                               className="h-8 w-8 p-0"
                             >
                               <Minus className="h-3 w-3" />
@@ -814,12 +813,12 @@ export function PagosPendientesView() {
                                   actualizarEntregaTemporal(producto.id, 0);
                                 } else {
                                   const cantidad = parseInt(value) || 0;
-                                  actualizarEntregaTemporal(producto.id, Math.min(cantidad, producto.cantidad));
+                                  actualizarEntregaTemporal(producto.id, Math.max(0, Math.min(cantidad, cantidadPendiente)));
                                 }
                               }}
                               className="w-16 sm:w-20 text-center text-sm"
                               min="0"
-                              max={producto.cantidad}
+                              max={cantidadPendiente}
                               placeholder="0"
                             />
                             <Button
@@ -827,19 +826,19 @@ export function PagosPendientesView() {
                               variant="outline"
                               onClick={() => {
                                 const nuevaCantidad = Math.min(
-                                  producto.cantidad, 
-                                  (entregasTemporales[producto.id] ?? producto.cantidadEntregada) + 1
+                                  cantidadPendiente, 
+                                  (entregasTemporales[producto.id] ?? 0) + 1
                                 );
                                 actualizarEntregaTemporal(producto.id, nuevaCantidad);
                               }}
-                              disabled={(entregasTemporales[producto.id] ?? producto.cantidadEntregada) >= producto.cantidad}
+                              disabled={(entregasTemporales[producto.id] ?? 0) >= cantidadPendiente}
                               className="h-8 w-8 p-0"
                             >
                               <Plus className="h-3 w-3" />
                             </Button>
                           </div>
                           <span className="text-xs text-muted-foreground ml-0 sm:ml-2">
-                            Máximo: {producto.cantidad}
+                            Máximo: {cantidadPendiente}
                           </span>
                         </div>
                       </div>

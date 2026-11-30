@@ -1,5 +1,6 @@
 // src/api/CajaApi.ts
 import axios from "axios";
+import { conSesion } from "./http";
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
 interface BackendTransaccionCaja {
@@ -43,13 +44,13 @@ interface SaldoActualResponse {
   monto_final: string;
 }
 
-const api = axios.create({
+const api = conSesion(axios.create({
   baseURL: API_URL,
   withCredentials: true,
   headers: {
     "Content-Type": "application/json",
   },
-});
+}));
 
 // Obtener todas las transacciones de caja (para Admin)
 export const getTransaccionesCaja = async (): Promise<TransaccionCaja[]> => {

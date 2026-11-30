@@ -1,4 +1,5 @@
 import axios from "axios";
+import { conSesion } from "./http";
 import { BackendProduct, mapBackendProduct, Product } from "./SalesApi";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
@@ -81,13 +82,13 @@ export interface CotizacionRequest {
   }>;
 }
 
-const api = axios.create({
+const api = conSesion(axios.create({
   baseURL: API_URL,
   withCredentials: true,
   headers: {
     "Content-Type": "application/json",
   },
-});
+}));
 
 // Mapeador CORREGIDO para cotizaciones - maneja correctamente la vigencia
 function mapBackendCotizacion(cotizacion: BackendCotizacion): Cotizacion {

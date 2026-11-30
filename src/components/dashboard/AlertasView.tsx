@@ -65,7 +65,8 @@ function getMonthsColor(dias: number): string {
 
 // Función para obtener el texto de meses según los días
 function getMonthsText(dias: number): string {
-  if (dias <= 0) return "¡VENCIDO!";
+  if (dias < 0) return "¡VENCIDO!";
+  if (dias === 0) return "Vence hoy";
   const meses = Math.ceil(dias / 30);
   if (meses === 1) return "1 mes";
   return `${meses} meses`;

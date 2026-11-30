@@ -31,7 +31,8 @@ const getFechaBolivia = () => {
   const now = new Date();
   const boliviaOffset = -4 * 60;
   const localOffset = now.getTimezoneOffset();
-  const diff = boliviaOffset - localOffset;
+  // getTimezoneOffset() tiene el signo invertido (Bolivia = +240), por eso se suma
+  const diff = boliviaOffset + localOffset;
   const fechaBolivia = new Date(now.getTime() + diff * 60000);
   fechaBolivia.setHours(0, 0, 0, 0);
   return fechaBolivia;
@@ -156,7 +157,13 @@ export function CajaView() {
         datosFiltrados = datosFiltrados.filter(mov => mov.empleado === filtroEmpleado);
       }
       
-      setMovimientosCaja(datosFiltrados);
+      // La caja solo muestra y suma ingresos y egresos: la apertura y el cierre
+      // registran el saldo de la caja, no dinero que entra o sale.
+      setMovimientosCaja(
+        datosFiltrados.filter(
+          mov => mov.tipo_movimiento === "ingreso" || mov.tipo_movimiento === "egreso"
+        )
+      );
       
     } catch (error) {
       console.error("Error buscando datos:", error);
@@ -201,7 +208,7 @@ export function CajaView() {
   };
 
   const totalIngresos = movimientosCaja
-    .filter(mov => mov.tipo_movimiento === "ingreso" || mov.tipo_movimiento === "apertura")
+    .filter(mov => mov.tipo_movimiento === "ingreso")
     .reduce((sum, mov) => sum + mov.monto, 0);
 
   const totalEgresos = movimientosCaja

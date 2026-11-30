@@ -46,7 +46,8 @@ const getFechaBolivia = () => {
   const now = new Date();
   const boliviaOffset = -4 * 60;
   const localOffset = now.getTimezoneOffset();
-  const diff = boliviaOffset - localOffset;
+  // getTimezoneOffset() tiene el signo invertido (Bolivia = +240), por eso se suma
+  const diff = boliviaOffset + localOffset;
   const fechaBolivia = new Date(now.getTime() + diff * 60000);
   fechaBolivia.setHours(0, 0, 0, 0);
   return fechaBolivia;

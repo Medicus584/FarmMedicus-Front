@@ -739,6 +739,19 @@ function useBarcodeCapture(onBarcodeScanned: (barcode: string) => void) {
 
 const ITEMS_PER_PAGE = 15;
 
+type CriteriosBusqueda = {
+  searchTerm: string;
+  selectedProductId: number | null;
+  categoriaSeleccionada: string;
+  laboratorioSeleccionado: string;
+};
+
+// Identifica qué se está buscando (un término de 1 letra equivale a "todos").
+const claveBusqueda = (c: CriteriosBusqueda) => {
+  const term = c.searchTerm.trim();
+  return JSON.stringify([c.selectedProductId, term.length >= 2 ? term : "", c.categoriaSeleccionada, c.laboratorioSeleccionado]);
+};
+
 export function ProductosView() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isStockFormOpen, setIsStockFormOpen] = useState(false);
@@ -753,6 +766,8 @@ export function ProductosView() {
   const [loading, setLoading] = useState(false);
   const [loadingAll, setLoadingAll] = useState(false);
   const [searching, setSearching] = useState(false);
+  // Búsqueda a la que corresponden los productos que están en pantalla
+  const [resultadosDe, setResultadosDe] = useState<string | null>(null);
 
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(0);
@@ -878,6 +893,7 @@ export function ProductosView() {
         response = await getAllProductos(page, ITEMS_PER_PAGE);
       }
       if (!isCurrent()) return;
+      setResultadosDe(claveBusqueda(criteria));
       setProducts(response.productos);
       setTotalPages(response.totalPages);
       setTotalProducts(response.total);
@@ -886,6 +902,7 @@ export function ProductosView() {
       if (!isCurrent()) return;
       console.error("Error cargando productos:", error);
       toast({ title: "Error", description: hasSearch ? "No se pudieron buscar los productos" : "No se pudieron cargar los productos", variant: "destructive" });
+      setResultadosDe(claveBusqueda(criteria));
       if (hasSearch) {
         setProducts([]);
         setTotalPages(0);
@@ -901,13 +918,18 @@ export function ProductosView() {
 
   useEffect(() => {
     ++requestId.current;
-    const delay = selectedProductId !== null || searchTerm.trim().length < 2 ? 0 : 500;
+    const delay = selectedProductId !== null || searchTerm.trim().length < 2 ? 0 : 300;
     const timer = setTimeout(() => { void loadProductsWithFilters(1); }, delay);
     return () => {
       clearTimeout(timer);
       ++requestId.current;
     };
   }, [searchTerm, selectedProductId, categoriaSeleccionada, laboratorioSeleccionado, loadProductsWithFilters]);
+
+  // Lo escrito cambió y todavía no llegan sus resultados: no mostrar la lista anterior
+  const resultadosViejos =
+    resultadosDe !== claveBusqueda({ searchTerm, selectedProductId, categoriaSeleccionada, laboratorioSeleccionado });
+  const cargandoLista = loadingAll || resultadosViejos;
 
   const handlePageChange = (newPage: number) => {
     if (newPage >= 1 && newPage <= totalPages && newPage !== currentPage) {
@@ -1360,7 +1382,11 @@ export function ProductosView() {
         <CardHeader>
           <CardTitle>
             Productos ({totalProducts})
-            {loadingAll && <span className="text-sm font-normal text-muted-foreground ml-2">Cargando...</span>}
+            {cargandoLista && (
+              <span className="text-sm font-normal text-muted-foreground ml-2">
+                {resultadosViejos && !loadingAll ? "Buscando..." : "Cargando..."}
+              </span>
+            )}
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -1382,7 +1408,7 @@ export function ProductosView() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {loadingAll ? (
+                {cargandoLista ? (
                   <TableRow>
                     <TableCell colSpan={9} className="text-center py-8">
                       <div className="flex justify-center">
@@ -1635,7 +1661,7 @@ export function ProductosView() {
             </Table>
           </div>
 
-          {products.length > 0 && !loadingAll && totalPages > 1 && (
+          {products.length > 0 && !cargandoLista && totalPages > 1 && (
             <div className="flex items-center justify-between px-2 py-4 border-t mt-4">
               <div className="text-sm text-muted-foreground">
                 Mostrando {((currentPage - 1) * ITEMS_PER_PAGE) + 1} - {Math.min(currentPage * ITEMS_PER_PAGE, totalProducts)} de {totalProducts} productos

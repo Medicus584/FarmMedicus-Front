@@ -954,41 +954,6 @@ const ProductoSimilarSelect = ({
 // ============================================
 // FUNCIONES UTILITARIAS
 // ============================================
-const base64ToFile = (base64String: string, fileName = "imagen.jpg"): File | null => {
-  try {
-    if (base64String.startsWith('http') || base64String.startsWith('https')) {
-      return null;
-    }
-
-    if (!base64String.includes(',')) {
-      return null;
-    }
-
-    const [metadata, data] = base64String.split(',');
-    if (!data) {
-      return null;
-    }
-
-    const mimeMatch = metadata.match(/:(.*?);/);
-    const mime = mimeMatch ? mimeMatch[1] : 'image/jpeg';
-
-    const byteCharacters = atob(data);
-    const byteArrays = [];
-
-    for (let i = 0; i < byteCharacters.length; i++) {
-      byteArrays.push(byteCharacters.charCodeAt(i));
-    }
-
-    const byteArray = new Uint8Array(byteArrays);
-    const blob = new Blob([byteArray], { type: mime });
-
-    return new File([blob], fileName, { type: mime });
-  } catch (error) {
-    console.warn('Error al convertir base64 a File:', error);
-    return null;
-  }
-};
-
 const getImageUrl = (imagen: string | undefined): string => {
   if (!imagen) {
     return "https://static.vecteezy.com/system/resources/previews/011/781/801/non_2x/medicine-3d-render-icon-illustration-png.png";
@@ -1020,10 +985,8 @@ export function FormularioProductos({
 }: FormularioProductosProps) {
   const [formData, setFormData] = useState<ProductFormData>(() => {
     if (product) {
-      let imagenFile = null;
-      if (product.imagen) {
-        imagenFile = base64ToFile(product.imagen, "producto.jpg");
-      }
+      // La imagen actual queda en el servidor; solo se envía un archivo si el usuario elige uno nuevo.
+      const imagenFile = null;
 
       // Calcular margen de ganancia si existe precioCompra y precioVenta
       let margenGanancia = '';

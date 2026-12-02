@@ -2,7 +2,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { 
   getLowStockAlerts, 
   getExpirationAlerts, 
@@ -38,6 +38,46 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+
+function ImagenAmpliable({ src, nombre, className }: { src: string; nombre: string; className: string }) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  return (
+    <>
+      <div className="relative w-16 h-16">
+        <ImageCarousel images={[src]} productName={nombre} className={className} />
+        <button
+          type="button"
+          className="absolute inset-0 z-10 rounded-lg cursor-zoom-in focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+          aria-label={`Ampliar imagen de ${nombre}`}
+          title="Ampliar imagen"
+          onClick={() => dialogRef.current?.showModal()}
+        />
+      </div>
+      <dialog
+        ref={dialogRef}
+        aria-label={`Imagen de ${nombre}`}
+        className="fixed inset-0 m-auto w-[94vw] max-w-4xl max-h-[90vh] overflow-auto rounded-xl border-0 bg-white p-4 text-gray-900 shadow-xl backdrop:bg-black/80"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) dialogRef.current?.close();
+        }}
+      >
+        <div className="flex items-center justify-between gap-3 mb-3">
+          <h2 className="text-sm sm:text-base font-semibold break-words min-w-0">{nombre}</h2>
+          <button
+            type="button"
+            aria-label="Cerrar imagen"
+            className="shrink-0 rounded-full p-2 hover:bg-gray-100"
+            onClick={() => dialogRef.current?.close()}
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+        <img src={src} alt={nombre} className="block w-full max-h-[72vh] object-contain mx-auto" />
+      </dialog>
+    </>
+  );
+}
 
 function formatDateToLocal(dateStr: string): string {
   if (!dateStr) return '';
@@ -505,7 +545,7 @@ export function AlertasView() {
                           <div key={alert.id} className={`bg-white rounded-lg border-2 ${borderColor} p-4 mb-3 shadow-sm ${bgColor}`}>
                             <div className="flex items-start gap-3">
                               <div className="w-16 h-16 flex-shrink-0">
-                                <ImageCarousel images={[getImageUrl(alert.imagen)]} productName={alert.producto} className="w-16 h-16 rounded-lg" />
+                                <ImagenAmpliable src={getImageUrl(alert.imagen)} nombre={alert.producto} className="w-16 h-16 rounded-lg" />
                               </div>
                               <div className="flex-1 min-w-0">
                                 <h3 className="font-bold text-primary text-sm truncate">{alert.producto}</h3>
@@ -564,7 +604,7 @@ export function AlertasView() {
                               <TableRow key={alert.id}>
                                 <TableCell>
                                   <div className="w-16 h-16">
-                                    <ImageCarousel images={[getImageUrl(alert.imagen)]} productName={alert.producto} className="w-16 h-16" />
+                                    <ImagenAmpliable src={getImageUrl(alert.imagen)} nombre={alert.producto} className="w-16 h-16" />
                                   </div>
                                 </TableCell>
                                 <TableCell>
@@ -651,7 +691,7 @@ export function AlertasView() {
                           <div key={alert.id} className={`bg-white rounded-lg border-2 ${borderColor} p-4 mb-3 shadow-sm ${bgColor}`}>
                             <div className="flex items-start gap-3">
                               <div className="w-16 h-16 flex-shrink-0">
-                                <ImageCarousel images={[getImageUrl(alert.imagen)]} productName={alert.producto} className="w-16 h-16 rounded-lg" />
+                                <ImagenAmpliable src={getImageUrl(alert.imagen)} nombre={alert.producto} className="w-16 h-16 rounded-lg" />
                               </div>
                               <div className="flex-1 min-w-0">
                                 <div className="flex items-start justify-between gap-2">
@@ -719,7 +759,7 @@ export function AlertasView() {
                               <TableRow key={alert.id}>
                                 <TableCell>
                                   <div className="w-16 h-16">
-                                    <ImageCarousel images={[getImageUrl(alert.imagen)]} productName={alert.producto} className="w-16 h-16" />
+                                    <ImagenAmpliable src={getImageUrl(alert.imagen)} nombre={alert.producto} className="w-16 h-16" />
                                   </div>
                                 </TableCell>
                                 <TableCell>

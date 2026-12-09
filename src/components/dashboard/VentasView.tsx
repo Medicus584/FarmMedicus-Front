@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Label } from "@/components/ui/label";
 import { Command, CommandEmpty, CommandGroup, CommandItem, CommandList } from "@/components/ui/command";
 import { CalendarIcon, Download, Calendar as CalendarRangeIcon, Printer, Loader2, Check, X, Eye, ChevronLeft, ChevronRight, Filter, SlidersHorizontal, AlertTriangle, XCircle, ChevronsUpDown, Search } from "lucide-react";
-import { format, parseISO } from "date-fns";
+import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { 
   getVentas, 
@@ -32,7 +32,7 @@ import { getUserRole, getCurrentUser } from "@/api/AuthApi";
 import { PrintSalesHistory } from "./VentasPDF";
 import { VentasTablaPDF } from "./VentasTablaPDF";
 import { pdf } from "@react-pdf/renderer";
-import { cn } from "@/lib/utils";
+import { cn, parseFechaBD } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 
 interface UsuarioOption {
@@ -56,7 +56,7 @@ const getFechaBolivia = () => {
 // ✅ CORREGIDO: Solo formatea, NO manipula la fecha
 const formatDateForDisplay = (dateInput: string | Date) => {
   try {
-    const date = typeof dateInput === 'string' ? parseISO(dateInput) : dateInput;
+    const date = parseFechaBD(dateInput);
     return format(date, "dd/MM/yyyy", { locale: es });
   } catch (error) {
     console.error("Error formatting date:", error);
@@ -67,7 +67,7 @@ const formatDateForDisplay = (dateInput: string | Date) => {
 // ✅ CORREGIDO: Solo formatea, NO manipula la fecha
 const formatTimeForDisplay = (dateInput: string | Date) => {
   try {
-    const date = typeof dateInput === 'string' ? parseISO(dateInput) : dateInput;
+    const date = parseFechaBD(dateInput);
     return format(date, "HH:mm", { locale: es });
   } catch (error) {
     console.error("Error formatting time:", error);

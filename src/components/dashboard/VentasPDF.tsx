@@ -1,6 +1,7 @@
 import { jsPDF } from "jspdf";
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
+import { parseFechaBD } from '@/lib/utils';
 
 export interface VentaData {
   codigoVenta: string;
@@ -112,7 +113,7 @@ export class PrintSalesHistory {
     const margin = 5;
     let yPos = 5;
 
-    const fechaFormateada = venta.fechaVenta ? format(new Date(venta.fechaVenta), 'dd/MM/yyyy HH:mm', { locale: es }) : 'No especificada';
+    const fechaFormateada = venta.fechaVenta ? format(parseFechaBD(venta.fechaVenta), 'dd/MM/yyyy HH:mm', { locale: es }) : 'No especificada';
 
     // ========== LOGO ==========
     const logoData = await this.cargarLogo();

@@ -1,5 +1,6 @@
 // src/components/dashboard/VentasTablaPDF.tsx
 import React from 'react';
+import { parseFechaBD } from '@/lib/utils';
 import {
   Document,
   Page,
@@ -360,7 +361,7 @@ export const VentasTablaPDF: React.FC<VentasTablaPDFProps> = ({
             </View>
 
             {ventas.map((venta, index) => {
-              const fecha = new Date(venta.fecha);
+              const fecha = parseFechaBD(venta.fecha);
               const horaStr = `${fecha.getHours().toString().padStart(2, '0')}:${fecha.getMinutes().toString().padStart(2, '0')}`;
               const fechaStr = `${fecha.getDate()}/${fecha.getMonth() + 1}/${fecha.getFullYear()}`;
               

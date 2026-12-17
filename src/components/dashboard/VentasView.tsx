@@ -1227,7 +1227,15 @@ export function VentasView() {
                     <TableBody>
                       {ventaSeleccionada.detalle.map((item, index) => (
                         <TableRow key={index}>
-                          <TableCell className="text-sm">{item.producto}</TableCell>
+                          <TableCell className="text-sm">
+                            {item.producto}
+                            {item.promocion && (
+                              <span className="block text-xs text-amber-700">
+                                Promo: {item.promocion}
+                                {item.descuento > 0 && ` (-Bs ${item.descuento.toFixed(2)})`}
+                              </span>
+                            )}
+                          </TableCell>
                           <TableCell className="text-sm text-right">Bs {item.precio_unitario.toFixed(2)}</TableCell>
                           <TableCell className="text-sm text-center">{item.cantidad}</TableCell>
                           <TableCell className="text-sm text-right">Bs {(item.precio_unitario * item.cantidad).toFixed(2)}</TableCell>

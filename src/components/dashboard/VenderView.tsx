@@ -15,6 +15,7 @@ import {
   DollarSign,
   ZoomIn,
   ZoomOut,
+  Tag,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -62,6 +63,21 @@ import {
   type SaleItemWithLotes,
 } from "./VenderDetalles";
 import { PrintSalesHistory, type VentaData, type ProductoItem } from "./VentasPDF";
+import {
+  getPromocionesVigentes,
+  calcularDescuentoPromocion,
+  cantidadParaPromo,
+  describirPromocion,
+  etiquetaCorta,
+  type Promocion,
+} from "@/api/PromocionesApi";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 export function VenderView() {
   const [searchQuery, setSearchQuery] = useState("");
@@ -116,6 +132,11 @@ export function VenderView() {
   const [productoParaVerLotes, setProductoParaVerLotes] =
     useState<SaleItemWithLotes | null>(null);
 
+  // Promociones vigentes
+  const [promociones, setPromociones] = useState<Promocion[]>([]);
+  const [verPromos, setVerPromos] = useState(true);
+  const [agregandoPromo, setAgregandoPromo] = useState<number | null>(null);
+
   // Estado local para los valores de cantidad en el input
   const [cantidadInputValues, setCantidadInputValues] = useState<Record<number, string>>({});
 
@@ -138,6 +159,7 @@ export function VenderView() {
 
   useEffect(() => {
     loadCashStatus();
+    loadPromociones();
   }, []);
 
   // Efecto para mantener el foco en el input de búsqueda
@@ -414,6 +436,7 @@ export function VenderView() {
           cantidad,
           lotesSeleccionados: lotesInfo,
           descuentoProducto: ventaItems[index]?.descuentoProducto || 0,
+          idpromocionElegida: ventaItems[index]?.idpromocionElegida,
         };
         setVentaItems(updatedItems);
         // Actualizar el valor del input
@@ -605,6 +628,7 @@ export function VenderView() {
         cantidad: cantidadTotal,
         lotesSeleccionados: lotesInfo,
         descuentoProducto: ventaItems[itemIndexParaLote]?.descuentoProducto || 0,
+        idpromocionElegida: ventaItems[itemIndexParaLote]?.idpromocionElegida,
       };
       setVentaItems(updatedItems);
       const key = productoParaLote.idproducto;
@@ -924,6 +948,88 @@ export function VenderView() {
     }
   };
 
+  const loadPromociones = async () => {
+    try {
+      setPromociones(await getPromocionesVigentes());
+    } catch (error) {
+      console.error("Error loading promotions:", error);
+    }
+  };
+
+  const promosDeProducto = (idproducto: number) =>
+    promociones.filter((p) => p.idproducto === idproducto);
+
+  // Promoción que se aplica a una línea del carrito y su descuento
+  const promoDeItem = (item: SaleItemWithLotes): { promo: Promocion | null; descuento: number } => {
+    if (item.idpromocionElegida === null) return { promo: null, descuento: 0 };
+    const candidatas = promosDeProducto(item.idproducto);
+    const calcular = (promo: Promocion) =>
+      calcularDescuentoPromocion(promo, item.precio_venta, item.cantidad);
+    if (item.idpromocionElegida !== undefined) {
+      const elegida = candidatas.find((p) => p.idpromocion === item.idpromocionElegida);
+      if (elegida) return { promo: elegida, descuento: calcular(elegida) };
+    }
+    let mejor: { promo: Promocion | null; descuento: number } = { promo: null, descuento: 0 };
+    for (const promo of candidatas) {
+      const descuento = calcular(promo);
+      if (descuento > mejor.descuento) mejor = { promo, descuento };
+    }
+    return mejor;
+  };
+
+  // Agrega al carrito el producto de la promo con la cantidad necesaria para que aplique
+  const agregarDesdePromo = async (promo: Promocion) => {
+    setAgregandoPromo(promo.idpromocion);
+    try {
+      const resultados = await searchProducts(promo.producto_nombre);
+      const product = resultados.find((p) => p.idproducto === promo.idproducto);
+      if (!product) {
+        toast({
+          title: "Producto no disponible",
+          description: `No se encontró ${promo.producto_nombre} para vender`,
+          variant: "destructive",
+        });
+        return;
+      }
+      const yaEnCarrito = getCantidadEnCarrito(product.idproducto);
+      const necesaria = cantidadParaPromo(promo);
+      const faltan = yaEnCarrito >= necesaria ? necesaria : necesaria - yaEnCarrito;
+      const disponible = getStockDisponiblePorProducto(product);
+      if (disponible < faltan) {
+        toast({
+          title: "Stock insuficiente",
+          description: `Para "${promo.nombre}" se necesitan ${faltan} unidades más y quedan ${Math.max(disponible, 0)}`,
+          variant: "destructive",
+        });
+        return;
+      }
+      const index = ventaItemsRef.current.findIndex((i) => i.idproducto === promo.idproducto);
+      if (index >= 0 && ventaItemsRef.current[index].idpromocionElegida !== promo.idpromocion) {
+        const items = [...ventaItemsRef.current];
+        items[index] = { ...items[index], idpromocionElegida: promo.idpromocion };
+        setVentaItems(items);
+      }
+      abrirDialogoLotes(product, faltan, false, -1);
+      if (index < 0) {
+        // Recordar la promo elegida cuando se agregue la línea (sin diálogo de lotes)
+        const nueva = ventaItemsRef.current.findIndex((i) => i.idproducto === promo.idproducto);
+        if (nueva >= 0) {
+          const items = [...ventaItemsRef.current];
+          items[nueva] = { ...items[nueva], idpromocionElegida: promo.idpromocion };
+          setVentaItems(items);
+        }
+      }
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "No se pudo agregar el producto de la promoción",
+        variant: "destructive",
+      });
+    } finally {
+      setAgregandoPromo(null);
+    }
+  };
+
   const performSearch = async (query: string) => {
     if (isSearchingRef.current) return;
 
@@ -989,11 +1095,17 @@ export function VenderView() {
     0,
   );
 
-  const descuentosProducto = ventaItems.reduce(
-    (total, item) =>
-      total + Math.min(item.descuentoProducto || 0, item.precio_venta * item.cantidad),
-    0,
-  );
+  // Descuento de promoción y descuento manual de cada línea (el manual no supera lo que queda)
+  const descuentosLinea = ventaItems.map((item) => {
+    const bruto = item.precio_venta * item.cantidad;
+    const { promo, descuento: promoDesc } = promoDeItem(item);
+    const manual = Math.min(item.descuentoProducto || 0, Math.max(0, bruto - promoDesc));
+    return { promo, promoDesc, manual };
+  });
+
+  const descuentosPromo = descuentosLinea.reduce((t, d) => t + d.promoDesc, 0);
+  const descuentosManuales = descuentosLinea.reduce((t, d) => t + d.manual, 0);
+  const descuentosProducto = descuentosPromo + descuentosManuales;
 
   const subtotalConDescuentosProducto = subtotalSinDescuentos - descuentosProducto;
 
@@ -1007,9 +1119,11 @@ export function VenderView() {
   const tieneItemsInvalidos = ventaItems.some((item) => item.cantidad < 1);
 
   // Verificar si hay algún descuento aplicado (producto o porcentaje)
-  const tieneDescuentosProducto = ventaItems.some((item) => (item.descuentoProducto || 0) > 0);
+  // Las promociones no requieren justificación; los descuentos manuales sí.
+  const tieneDescuentosProducto = descuentosManuales > 0;
   const tieneDescuentoPorcentaje = descuentoPorcentaje > 0;
   const tieneDescuentos = tieneDescuentosProducto || tieneDescuentoPorcentaje;
+  const tienePromos = descuentosPromo > 0;
 
   const procesarVenta = async () => {
     if (!cajaAbierta) {
@@ -1105,7 +1219,7 @@ export function VenderView() {
         )
         .join(", ");
 
-      const items: SaleItem[] = ventaItems.map((item) => ({
+      const items: SaleItem[] = ventaItems.map((item, i) => ({
         idproducto: item.idproducto,
         cantidad: item.cantidad,
         precio_unitario: item.precio_venta,
@@ -1114,7 +1228,9 @@ export function VenderView() {
           idlote: lote.idlote,
           cantidad: lote.cantidad,
         })),
-        descuento_monto: Math.min(item.descuentoProducto || 0, item.precio_venta * item.cantidad),
+        descuento_monto: descuentosLinea[i].manual,
+        idpromocion: descuentosLinea[i].promoDesc > 0 ? descuentosLinea[i].promo!.idpromocion : null,
+        descuento_promocion: descuentosLinea[i].promoDesc,
       }));
 
       // Calcular descuento total (productos + porcentaje)
@@ -1191,6 +1307,7 @@ export function VenderView() {
       });
 
       await loadCashStatus();
+      loadPromociones();
 
       // Mostrar el stock ya descontado
       if (lastSearchQueryRef.current) await performSearch(lastSearchQueryRef.current);
@@ -1204,6 +1321,8 @@ export function VenderView() {
           error instanceof Error ? error.message : "Error al procesar la venta",
         variant: "destructive",
       });
+      // Si una promo cambió o venció, recargar para que el carrito muestre lo correcto
+      if (error instanceof Error && /promoci/i.test(error.message)) loadPromociones();
     } finally {
       ventaEnCursoRef.current = false;
       setLoading(false);
@@ -1360,6 +1479,51 @@ export function VenderView() {
               )}
             </div>
 
+            {promociones.length > 0 && (
+              <div className="flex-shrink-0 rounded-lg border border-amber-300 bg-amber-50/70">
+                <button
+                  type="button"
+                  onClick={() => setVerPromos(!verPromos)}
+                  className="w-full flex items-center justify-between px-3 py-2 text-xs md:text-sm font-semibold text-amber-900"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Tag className="h-3.5 w-3.5 md:h-4 md:w-4" />
+                    Promociones disponibles ({promociones.length})
+                  </span>
+                  {verPromos ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                </button>
+                {verPromos && (
+                  <div className="max-h-40 md:max-h-48 overflow-y-auto divide-y divide-amber-200 border-t border-amber-200">
+                    {promociones.map((promo) => (
+                      <div key={promo.idpromocion} className="flex items-center justify-between gap-2 px-3 py-1.5">
+                        <div className="min-w-0">
+                          <p className="text-xs md:text-sm font-medium break-words">
+                            <Badge className="mr-1.5 bg-amber-500 hover:bg-amber-500 text-[9px] md:text-[10px] px-1.5 py-0">
+                              {etiquetaCorta(promo)}
+                            </Badge>
+                            {promo.nombre}
+                          </p>
+                          <p className="text-[10px] md:text-xs text-muted-foreground break-words">
+                            {promo.producto_nombre} · {describirPromocion(promo)}
+                            {promo.fecha_fin && ` · hasta ${promo.fecha_fin.split("-").reverse().join("/")}`}
+                          </p>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7 text-[10px] md:text-xs px-2 flex-shrink-0 border-amber-400"
+                          disabled={agregandoPromo !== null || loading}
+                          onClick={() => agregarDesdePromo(promo)}
+                        >
+                          {agregandoPromo === promo.idpromocion ? "..." : `Agregar ${cantidadParaPromo(promo)}`}
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             {loading && (
               <div className="text-center py-3 md:py-4 flex-shrink-0">
                 <p className="text-xs md:text-sm text-muted-foreground">Buscando productos...</p>
@@ -1439,6 +1603,16 @@ export function VenderView() {
                                   En carrito: {cantidadEnCarrito}
                                 </Badge>
                               )}
+                              {promosDeProducto(product.idproducto).map((promo) => (
+                                <Badge
+                                  key={promo.idpromocion}
+                                  className="bg-amber-500 hover:bg-amber-500 text-[9px] md:text-xs px-1 md:px-2"
+                                  title={`${promo.nombre}: ${describirPromocion(promo)}`}
+                                >
+                                  <Tag className="h-2.5 w-2.5 mr-0.5" />
+                                  {etiquetaCorta(promo)}
+                                </Badge>
+                              ))}
                               {product.lotes && product.lotes.length > 0 && (
                                 <Badge variant="outline" className="text-[9px] md:text-xs px-1 md:px-2">
                                   {product.lotes.length} lotes
@@ -1659,8 +1833,9 @@ export function VenderView() {
               <div className="space-y-2 md:space-y-3 flex-1 overflow-y-auto min-h-[80px] pb-2">
                 {ventaItems.map((item, index) => {
                   const subtotalItem = item.precio_venta * item.cantidad;
-                  const descuentoItem = item.descuentoProducto || 0;
-                  const totalItem = subtotalItem - descuentoItem;
+                  const { promo: promoItem, promoDesc, manual: descuentoItem } = descuentosLinea[index];
+                  const totalItem = subtotalItem - promoDesc - descuentoItem;
+                  const promosItem = promosDeProducto(item.idproducto);
                   const key = item.idproducto;
                   const inputValue = cantidadInputValues[key] !== undefined ? cantidadInputValues[key] : String(item.cantidad);
 
@@ -1858,6 +2033,79 @@ export function VenderView() {
                         </div>
                       </div>
 
+                      {promosItem.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1 md:gap-2 border-t pt-1.5 md:pt-2 mt-1">
+                          <Tag className="h-3 w-3 text-amber-600 flex-shrink-0" />
+                          {promosItem.length > 1 || item.idpromocionElegida === null ? (
+                            <Select
+                              value={
+                                item.idpromocionElegida === null
+                                  ? "ninguna"
+                                  : String(promoItem?.idpromocion ?? item.idpromocionElegida ?? promosItem[0].idpromocion)
+                              }
+                              onValueChange={(v) =>
+                                setVentaItems(
+                                  ventaItemsRef.current.map((it, i) =>
+                                    i === index
+                                      ? { ...it, idpromocionElegida: v === "ninguna" ? null : Number(v) }
+                                      : it,
+                                  ),
+                                )
+                              }
+                            >
+                              <SelectTrigger className="h-6 md:h-7 text-[10px] md:text-xs w-auto max-w-[200px]">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {promosItem.map((p) => (
+                                  <SelectItem key={p.idpromocion} value={String(p.idpromocion)} className="text-xs">
+                                    {p.nombre} ({etiquetaCorta(p)})
+                                  </SelectItem>
+                                ))}
+                                <SelectItem value="ninguna" className="text-xs">Sin promoción</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          ) : (
+                            <span className="text-[10px] md:text-xs font-medium text-amber-700">
+                              {promosItem[0].nombre} ({etiquetaCorta(promosItem[0])})
+                            </span>
+                          )}
+                          {promoDesc > 0 ? (
+                            <span className="text-[10px] md:text-xs text-green-600 whitespace-nowrap">
+                              -Bs {formatBs(promoDesc)}
+                            </span>
+                          ) : (
+                            item.idpromocionElegida !== null && (
+                              <span className="text-[9px] md:text-[11px] text-muted-foreground">
+                                {(() => {
+                                  const p = promoItem ?? promosItem[0];
+                                  const minimo = cantidadParaPromo(p);
+                                  return item.cantidad < minimo
+                                    ? `Agregue ${minimo - item.cantidad} más para aplicar`
+                                    : "";
+                                })()}
+                              </span>
+                            )
+                          )}
+                          {promosItem.length === 1 && item.idpromocionElegida !== null && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-5 px-1 text-[9px] md:text-[10px] text-muted-foreground"
+                              onClick={() =>
+                                setVentaItems(
+                                  ventaItemsRef.current.map((it, i) =>
+                                    i === index ? { ...it, idpromocionElegida: null } : it,
+                                  ),
+                                )
+                              }
+                            >
+                              Quitar
+                            </Button>
+                          )}
+                        </div>
+                      )}
+
                       <div className="flex items-center gap-1 md:gap-2 border-t pt-1.5 md:pt-2 mt-1">
                         <span className="text-[9px] md:text-xs text-muted-foreground whitespace-nowrap">
                           Desc. (Bs):
@@ -1871,7 +2119,7 @@ export function VenderView() {
                             const val = parseFloat(e.target.value);
                             const descuento = isNaN(val)
                               ? 0
-                              : Math.min(subtotalItem, Math.max(0, val));
+                              : Math.min(subtotalItem - promoDesc, Math.max(0, val));
                             setVentaItems(
                               ventaItems.map((it, i) =>
                                 i === index ? { ...it, descuentoProducto: descuento } : it,
@@ -1882,7 +2130,7 @@ export function VenderView() {
                           className="w-16 md:w-20 h-6 md:h-7 text-[10px] md:text-xs number-input-no-scroll"
                           onWheel={(e) => e.currentTarget.blur()}
                         />
-                        {item.descuentoProducto > 0 && (
+                        {descuentoItem > 0 && (
                           <span className="text-[9px] md:text-xs text-green-600 whitespace-nowrap">
                             -Bs {formatBs(descuentoItem)}
                           </span>
@@ -1901,12 +2149,22 @@ export function VenderView() {
                 <span>Bs {formatBs(subtotalSinDescuentos)}</span>
               </div>
 
+              {tienePromos && (
+                <div className="flex justify-between text-xs text-amber-700">
+                  <span>Promociones:</span>
+                  <span>-Bs {formatBs(descuentosPromo)}</span>
+                </div>
+              )}
+
               {tieneDescuentosProducto && (
+                <div className="flex justify-between text-xs text-green-600">
+                  <span>Desc. productos:</span>
+                  <span>-Bs {formatBs(descuentosManuales)}</span>
+                </div>
+              )}
+
+              {(tienePromos || tieneDescuentosProducto) && (
                 <>
-                  <div className="flex justify-between text-xs text-green-600">
-                    <span>Desc. productos:</span>
-                    <span>-Bs {formatBs(descuentosProducto)}</span>
-                  </div>
                   <div className="flex justify-between text-xs font-medium">
                     <span>Subtotal c/desc.:</span>
                     <span>Bs {formatBs(subtotalConDescuentosProducto)}</span>
@@ -2094,11 +2352,18 @@ export function VenderView() {
                         <strong>{selectedDoctor.nombre}</strong>
                       </span>
                     )}
+                    {tienePromos && (
+                      <span className="block mt-2 text-xs md:text-sm text-amber-700">
+                        Promociones:{" "}
+                        <strong>-Bs {formatBs(descuentosPromo)}</strong>{" "}
+                        ({descuentosLinea.filter((d) => d.promoDesc > 0).map((d) => d.promo!.nombre).join(", ")})
+                      </span>
+                    )}
                     {tieneDescuentos && (
                       <span className="block mt-2 text-xs md:text-sm text-amber-600">
-                        Descuento aplicado:{" "}
+                        Descuento manual:{" "}
                         <strong>
-                          Bs {formatBs(descuentosProducto + descuentoMonto)}
+                          Bs {formatBs(descuentosManuales + descuentoMonto)}
                         </strong>
                         <br />
                         <span className="text-[10px] md:text-xs">

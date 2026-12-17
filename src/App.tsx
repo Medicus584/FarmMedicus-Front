@@ -23,6 +23,7 @@ import { EcommerceView } from "@/components/dashboard/EcommerceView";
 import { ConfiguracionView } from "@/components/dashboard/ConfiguracionView";
 import { AlertasView } from "@/components/dashboard/AlertasView";
 import { GestionUsuariosView } from "@/components/dashboard/GestionUsuariosView";
+import { PromocionesView } from "@/components/dashboard/PromocionesView";
 
 const queryClient = new QueryClient();
 
@@ -60,6 +61,7 @@ const App = () => (
             <Route path="configuracion" element={<ConfiguracionView />} />
             <Route path="alertas" element={<AlertasView />} />
             <Route path="usuarios" element={<GestionUsuariosView />} />
+            <Route path="promociones" element={<PromocionesView />} />
           </Route>
           
           <Route path="*" element={<NotFound />} />

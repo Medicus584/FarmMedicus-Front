@@ -39,6 +39,8 @@ export interface SaleItemWithLotes extends Product {
   ubicacion?: string;
   lotesSeleccionados: { idlote: number; cantidad: number; fechaVencimiento: string }[];
   descuentoProducto: number; // Descuento en monto fijo (Bs)
+  // Promoción elegida: undefined = la mejor automáticamente, null = sin promoción
+  idpromocionElegida?: number | null;
 }
 
 export const formatBs = (value: number) => {

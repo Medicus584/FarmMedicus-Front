@@ -23,6 +23,8 @@ interface BackendDetalleVenta {
   precio_unitario: string;
   subtotal_linea: string;
   nombre_producto: string;
+  descuento_monto?: string | null;
+  nombre_promocion?: string | null;
 }
 
 interface BackendVenta {
@@ -49,6 +51,8 @@ export interface DetalleVenta {
   precio_unitario: number;
   subtotal_linea: number;
   producto: string;
+  descuento: number;
+  promocion: string | null;
 }
 
 export interface Venta {
@@ -112,7 +116,9 @@ const transformVenta = (venta: BackendVenta): Venta => ({
     cantidad: detalle.cantidad,
     precio_unitario: parseFloat(detalle.precio_unitario),
     subtotal_linea: parseFloat(detalle.subtotal_linea),
-    producto: detalle.nombre_producto || "Producto sin nombre"
+    producto: detalle.nombre_producto || "Producto sin nombre",
+    descuento: parseFloat(detalle.descuento_monto || "0") || 0,
+    promocion: detalle.nombre_promocion || null
   })),
   subtotal: parseFloat(venta.sub_total),
   descuento: parseFloat(venta.descuento),

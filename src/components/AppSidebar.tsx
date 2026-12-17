@@ -11,6 +11,7 @@ import {
   KeyRound,
   Eye,
   EyeOff,
+  Tag,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -71,6 +72,12 @@ const menuItems = [
     url: "ventas",
     icon: TrendingUp,
     roles: ["admin", "asistente"],
+  },
+  {
+    title: "Promociones",
+    url: "promociones",
+    icon: Tag,
+    roles: ["admin"],
   },
   {
     title: "Caja",

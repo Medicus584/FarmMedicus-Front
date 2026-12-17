@@ -82,6 +82,8 @@ export interface SaleItem {
     cantidad: number;
   }[];
   descuento_monto?: number;
+  idpromocion?: number | null;
+  descuento_promocion?: number;
 }
 
 export interface SaleRequest {

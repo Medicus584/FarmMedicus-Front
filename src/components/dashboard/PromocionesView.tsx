@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Plus, Pencil, Trash2, Tag, Search, X } from "lucide-react";
+import { Plus, Pencil, Trash2, Tag, Search } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,22 +16,20 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from "@/components/ui/table";
 import { toast } from "@/hooks/use-toast";
 import { searchProducts, type Product } from "@/api/SalesApi";
 import { getCurrentUser } from "@/api/AuthApi";
 import {
   getPromociones, createPromocion, updatePromocion, setEstadoPromocion, deletePromocion,
-  calcularDescuentoPromocion, cantidadParaPromo, describirPromocion,
+  describirPromocion,
   type Promocion, type PromocionRequest, type TipoPromocion,
 } from "@/api/PromocionesApi";
 import { useDebounce, formatBs } from "./VenderDetalles";
+import { ImagenProducto, EtiquetaPromo, PrecioPromo } from "./PromocionComunes";
 
 interface Formulario {
   nombre: string;
-  producto: { idproducto: number; nombre: string; precio_venta: number } | null;
+  producto: { idproducto: number; nombre: string; precio_venta: number; imagen: string | null } | null;
   tipo: TipoPromocion;
   lleva: string;
   paga: string;
@@ -54,6 +52,13 @@ const TIPOS: { value: TipoPromocion; label: string }[] = [
 ];
 
 const formatearFecha = (f: string | null) => (f ? f.split("-").reverse().join("/") : "");
+
+const textoVigencia = (p: Promocion) => {
+  if (p.fecha_inicio && p.fecha_fin) return `Del ${formatearFecha(p.fecha_inicio)} al ${formatearFecha(p.fecha_fin)}`;
+  if (p.fecha_inicio) return `Desde el ${formatearFecha(p.fecha_inicio)}`;
+  if (p.fecha_fin) return `Hasta el ${formatearFecha(p.fecha_fin)}`;
+  return "Sin fecha límite";
+};
 
 const estadoPromo = (p: Promocion) => {
   if (p.estado === 1) return { texto: "Pausada", variante: "secondary" as const };
@@ -124,7 +129,7 @@ export function PromocionesView() {
     setEditando(p);
     setForm({
       nombre: p.nombre,
-      producto: { idproducto: p.idproducto, nombre: p.producto_nombre, precio_venta: p.precio_venta },
+      producto: { idproducto: p.idproducto, nombre: p.producto_nombre, precio_venta: p.precio_venta, imagen: p.imagen },
       tipo: p.tipo,
       lleva: String(p.lleva ?? 2),
       paga: String(p.paga ?? 1),
@@ -228,14 +233,7 @@ export function PromocionesView() {
     return !t || p.nombre.toLowerCase().includes(t) || p.producto_nombre.toLowerCase().includes(t);
   });
 
-  // Ejemplo de cálculo para el formulario
-  const ejemplo = (() => {
-    if (!form.producto || validar()) return null;
-    const cant = cantidadParaPromo(datosCalculo as Promocion);
-    const bruto = form.producto.precio_venta * cant;
-    const desc = calcularDescuentoPromocion(datosCalculo as Promocion, form.producto.precio_venta, cant);
-    return { cant, bruto, desc, total: bruto - desc };
-  })();
+  const ejemplo = form.producto !== null && validar() === null;
 
   return (
     <div className="space-y-4 md:space-y-6">
@@ -276,62 +274,48 @@ export function PromocionesView() {
               )}
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Promoción</TableHead>
-                    <TableHead>Producto</TableHead>
-                    <TableHead>Condición</TableHead>
-                    <TableHead>Vigencia</TableHead>
-                    <TableHead>Estado</TableHead>
-                    {esAdmin && <TableHead className="text-right">Acciones</TableHead>}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filtradas.map((p) => {
-                    const estado = estadoPromo(p);
-                    return (
-                      <TableRow key={p.idpromocion}>
-                        <TableCell className="font-medium">{p.nombre}</TableCell>
-                        <TableCell>
-                          <div className="text-sm">{p.producto_nombre}</div>
-                          <div className="text-xs text-muted-foreground">Bs {formatBs(p.precio_venta)} c/u</div>
-                        </TableCell>
-                        <TableCell className="text-sm">{describirPromocion(p)}</TableCell>
-                        <TableCell className="text-sm whitespace-nowrap">
-                          {!p.fecha_inicio && !p.fecha_fin
-                            ? "Sin límite"
-                            : `${p.fecha_inicio ? formatearFecha(p.fecha_inicio) : "…"} – ${p.fecha_fin ? formatearFecha(p.fecha_fin) : "…"}`}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-2">
-                            {esAdmin && (
-                              <Switch
-                                checked={p.estado === 0}
-                                onCheckedChange={(v) => cambiarEstado(p, v)}
-                                aria-label={p.estado === 0 ? "Pausar promoción" : "Activar promoción"}
-                              />
-                            )}
-                            <Badge variant={estado.variante}>{estado.texto}</Badge>
-                          </div>
-                        </TableCell>
-                        {esAdmin && (
-                          <TableCell className="text-right whitespace-nowrap">
-                            <Button variant="ghost" size="sm" onClick={() => abrirEdicion(p)} aria-label="Editar">
-                              <Pencil className="h-4 w-4" />
-                            </Button>
-                            <Button variant="ghost" size="sm" onClick={() => setPorEliminar(p)} aria-label="Eliminar"
-                              className="text-destructive hover:text-destructive">
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </TableCell>
-                        )}
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
+              {filtradas.map((p) => {
+                const estado = estadoPromo(p);
+                return (
+                  <article key={p.idpromocion} className="flex flex-col overflow-hidden rounded-lg border bg-card">
+                    <div className="relative border-b">
+                      <ImagenProducto imagen={p.imagen} nombre={p.producto_nombre}
+                        className={`h-44 p-3 ${p.vigente ? "" : "opacity-50"}`} />
+                      <EtiquetaPromo promo={p} className="absolute left-3 top-3 text-lg" />
+                      <Badge variant={estado.variante} className="absolute right-3 top-3">{estado.texto}</Badge>
+                    </div>
+                    <div className="flex flex-1 flex-col gap-1 p-4">
+                      <h3 className="font-semibold leading-snug break-words">{p.nombre}</h3>
+                      {p.nombre !== p.producto_nombre && (
+                        <p className="text-sm text-muted-foreground break-words">{p.producto_nombre}</p>
+                      )}
+                      <PrecioPromo promo={p} precio={p.precio_venta} className="mt-1 text-lg" />
+                      <p className="text-sm">{describirPromocion(p)}</p>
+                      <p className="text-xs text-muted-foreground">{textoVigencia(p)}</p>
+                    </div>
+                    {esAdmin && (
+                      <div className="flex items-center justify-between border-t px-4 py-2">
+                        <label className="flex items-center gap-2 text-sm cursor-pointer">
+                          <Switch checked={p.estado === 0} onCheckedChange={(v) => cambiarEstado(p, v)}
+                            aria-label={`Activar ${p.nombre}`} />
+                          {p.estado === 0 ? "Activa" : "Pausada"}
+                        </label>
+                        <div className="flex">
+                          <Button variant="ghost" size="icon" onClick={() => abrirEdicion(p)}
+                            aria-label={`Editar ${p.nombre}`}>
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                          <Button variant="ghost" size="icon" onClick={() => setPorEliminar(p)}
+                            aria-label={`Eliminar ${p.nombre}`} className="text-destructive hover:text-destructive">
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
             </div>
           )}
         </CardContent>
@@ -356,14 +340,15 @@ export function PromocionesView() {
             <div className="space-y-1.5">
               <Label>Producto</Label>
               {form.producto ? (
-                <div className="flex items-center justify-between rounded-md border p-2">
-                  <div>
-                    <p className="text-sm font-medium">{form.producto.nombre}</p>
-                    <p className="text-xs text-muted-foreground">Bs {formatBs(form.producto.precio_venta)} c/u</p>
+                <div className="flex items-center gap-3 rounded-md border p-2">
+                  <ImagenProducto imagen={form.producto.imagen} nombre={form.producto.nombre}
+                    className="h-20 w-20 flex-shrink-0 rounded-md border p-1" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium break-words">{form.producto.nombre}</p>
+                    <p className="text-sm text-muted-foreground">Bs {formatBs(form.producto.precio_venta)} c/u</p>
                   </div>
-                  <Button variant="ghost" size="sm" onClick={() => setForm({ ...form, producto: null })}
-                    aria-label="Cambiar producto">
-                    <X className="h-4 w-4" />
+                  <Button type="button" variant="outline" size="sm" onClick={() => setForm({ ...form, producto: null })}>
+                    Cambiar
                   </Button>
                 </div>
               ) : (
@@ -375,22 +360,26 @@ export function PromocionesView() {
                   </div>
                   {buscando && <p className="text-xs text-muted-foreground">Buscando...</p>}
                   {resultados.length > 0 && (
-                    <div className="max-h-48 overflow-y-auto rounded-md border divide-y">
+                    <div className="max-h-72 overflow-y-auto rounded-md border divide-y">
                       {resultados.map((r) => (
                         <button key={r.idproducto} type="button"
-                          className="w-full text-left px-3 py-2 hover:bg-muted text-sm"
+                          className="flex w-full items-center gap-3 px-2 py-2 text-left text-sm hover:bg-muted"
                           onClick={() => {
                             setForm({
                               ...form,
-                              producto: { idproducto: r.idproducto, nombre: r.nombre, precio_venta: r.precio_venta },
+                              producto: { idproducto: r.idproducto, nombre: r.nombre, precio_venta: r.precio_venta, imagen: r.imagen },
                               nombre: form.nombre || r.nombre,
                             });
                             setBusqueda("");
                             setResultados([]);
                           }}>
-                          <span className="font-medium">{r.nombre}</span>
-                          <span className="text-xs text-muted-foreground ml-2">
-                            Bs {formatBs(r.precio_venta)} · Stock {r.stock}
+                          <ImagenProducto imagen={r.imagen} nombre={r.nombre}
+                            className="h-14 w-14 flex-shrink-0 rounded-md border p-0.5" />
+                          <span className="min-w-0">
+                            <span className="block font-medium break-words">{r.nombre}</span>
+                            <span className="block text-xs text-muted-foreground">
+                              Bs {formatBs(r.precio_venta)}, stock {r.stock}
+                            </span>
                           </span>
                         </button>
                       ))}
@@ -461,13 +450,17 @@ export function PromocionesView() {
             </div>
 
             {ejemplo && (
-              <div className="rounded-md bg-muted/60 p-3 text-sm">
-                <p className="font-medium mb-1">Ejemplo</p>
-                <p>
-                  {ejemplo.cant} unid. × Bs {formatBs(form.producto!.precio_venta)} = Bs {formatBs(ejemplo.bruto)}
-                </p>
-                <p className="text-green-700">Descuento: -Bs {formatBs(ejemplo.desc)}</p>
-                <p className="font-semibold">El cliente paga: Bs {formatBs(ejemplo.total)}</p>
+              <div className="space-y-1.5">
+                <Label>Así se verá en Vender</Label>
+                <div className="flex items-center gap-3 rounded-lg border p-3">
+                  <ImagenProducto imagen={form.producto!.imagen} nombre={form.producto!.nombre}
+                    className="h-20 w-20 flex-shrink-0 rounded-md border p-1" />
+                  <div className="min-w-0 space-y-1">
+                    <EtiquetaPromo promo={datosCalculo} />
+                    <p className="text-sm font-medium break-words">{form.nombre}</p>
+                    <PrecioPromo promo={datosCalculo} precio={form.producto!.precio_venta} />
+                  </div>
+                </div>
               </div>
             )}
           </div>

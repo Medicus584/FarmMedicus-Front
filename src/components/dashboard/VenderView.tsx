@@ -71,6 +71,7 @@ import {
   etiquetaCorta,
   type Promocion,
 } from "@/api/PromocionesApi";
+import { ImagenProducto, EtiquetaPromo, PrecioPromo } from "./PromocionComunes";
 import {
   Select,
   SelectContent,
@@ -1124,6 +1125,7 @@ export function VenderView() {
   const tieneDescuentoPorcentaje = descuentoPorcentaje > 0;
   const tieneDescuentos = tieneDescuentosProducto || tieneDescuentoPorcentaje;
   const tienePromos = descuentosPromo > 0;
+  const buscandoProducto = searchQuery.trim().length >= 2 || searchResults.length > 0;
 
   const procesarVenta = async () => {
     if (!cajaAbierta) {
@@ -1480,48 +1482,74 @@ export function VenderView() {
             </div>
 
             {promociones.length > 0 && (
-              <div className="flex-shrink-0 rounded-lg border border-amber-300 bg-amber-50/70">
+              // Sin búsqueda, las promos ocupan toda la tarjeta; al buscar, pasan a una fila compacta.
+              <section className={buscandoProducto || !verPromos ? "flex-shrink-0" : "flex min-h-0 flex-1 flex-col"}>
                 <button
                   type="button"
                   onClick={() => setVerPromos(!verPromos)}
-                  className="w-full flex items-center justify-between px-3 py-2 text-xs md:text-sm font-semibold text-amber-900"
+                  aria-expanded={verPromos}
+                  className="mb-2 flex w-full flex-shrink-0 items-center justify-between text-sm font-semibold"
                 >
                   <span className="flex items-center gap-1.5">
-                    <Tag className="h-3.5 w-3.5 md:h-4 md:w-4" />
+                    <Tag className="h-4 w-4" />
                     Promociones disponibles ({promociones.length})
                   </span>
                   {verPromos ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
                 </button>
-                {verPromos && (
-                  <div className="max-h-40 md:max-h-48 overflow-y-auto divide-y divide-amber-200 border-t border-amber-200">
+                {verPromos && buscandoProducto && (
+                  <div className="flex gap-2 overflow-x-auto pb-2">
                     {promociones.map((promo) => (
-                      <div key={promo.idpromocion} className="flex items-center justify-between gap-2 px-3 py-1.5">
-                        <div className="min-w-0">
-                          <p className="text-xs md:text-sm font-medium break-words">
-                            <Badge className="mr-1.5 bg-amber-500 hover:bg-amber-500 text-[9px] md:text-[10px] px-1.5 py-0">
-                              {etiquetaCorta(promo)}
-                            </Badge>
-                            {promo.nombre}
-                          </p>
-                          <p className="text-[10px] md:text-xs text-muted-foreground break-words">
-                            {promo.producto_nombre} · {describirPromocion(promo)}
-                            {promo.fecha_fin && ` · hasta ${promo.fecha_fin.split("-").reverse().join("/")}`}
-                          </p>
-                        </div>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-7 text-[10px] md:text-xs px-2 flex-shrink-0 border-amber-400"
-                          disabled={agregandoPromo !== null || loading}
-                          onClick={() => agregarDesdePromo(promo)}
-                        >
-                          {agregandoPromo === promo.idpromocion ? "..." : `Agregar ${cantidadParaPromo(promo)}`}
-                        </Button>
-                      </div>
+                      <button
+                        key={promo.idpromocion}
+                        type="button"
+                        disabled={agregandoPromo !== null || loading}
+                        onClick={() => agregarDesdePromo(promo)}
+                        title={`Agregar ${cantidadParaPromo(promo)}: ${promo.nombre}`}
+                        className="flex w-52 flex-shrink-0 items-center gap-2 rounded-lg border bg-card p-1.5 text-left transition-colors hover:border-[#4C5A2E] disabled:opacity-60"
+                      >
+                        <ImagenProducto imagen={promo.imagen} nombre={promo.producto_nombre}
+                          className="h-12 w-12 flex-shrink-0 rounded-md border p-0.5" />
+                        <span className="min-w-0">
+                          <EtiquetaPromo promo={promo} className="px-1.5 py-0 text-xs" />
+                          <span className="block truncate text-xs font-medium">{promo.nombre}</span>
+                        </span>
+                      </button>
                     ))}
                   </div>
                 )}
-              </div>
+                {verPromos && !buscandoProducto && (
+                  <div className="grid min-h-0 flex-1 auto-rows-max grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3 overflow-y-auto pb-2">
+                    {promociones.map((promo) => (
+                      <article key={promo.idpromocion} className="flex flex-col overflow-hidden rounded-lg border bg-card">
+                        <div className="relative border-b">
+                          <ImagenProducto imagen={promo.imagen} nombre={promo.producto_nombre} className="h-28 p-2" />
+                          <EtiquetaPromo promo={promo} className="absolute left-2 top-2" />
+                        </div>
+                        <div className="flex flex-1 flex-col gap-1 p-2.5">
+                          <h4 className="text-sm font-semibold leading-snug break-words">{promo.nombre}</h4>
+                          {promo.nombre !== promo.producto_nombre && (
+                            <p className="text-xs text-muted-foreground break-words">{promo.producto_nombre}</p>
+                          )}
+                          <PrecioPromo promo={promo} precio={promo.precio_venta} />
+                          {promo.fecha_fin && (
+                            <p className="text-xs text-muted-foreground">
+                              Hasta el {promo.fecha_fin.split("-").reverse().join("/")}
+                            </p>
+                          )}
+                          <Button
+                            size="sm"
+                            className="mt-auto h-8 w-full text-xs"
+                            disabled={agregandoPromo !== null || loading}
+                            onClick={() => agregarDesdePromo(promo)}
+                          >
+                            {agregandoPromo === promo.idpromocion ? "Agregando..." : `Agregar ${cantidadParaPromo(promo)}`}
+                          </Button>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </section>
             )}
 
             {loading && (
